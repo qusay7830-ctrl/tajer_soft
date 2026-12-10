@@ -1,0 +1,432 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // Global Hardened Helpers
+    // =========================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId)
+        && (
+          request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider == 'facebook.com'
+        );
+    }
+
+    // =========================================================
+    // Entity Validation Blueprints
+    // =========================================================
+    function isValidMerchantProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'storeName', 'defaultCurrency', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'storeName', 'phone', 'address', 'vatNumber', 'defaultCurrency', 'allowNegativeStock', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 120
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && (!('vatNumber' in data) || (data.vatNumber is string && data.vatNumber.size() <= 40))
+        && data.defaultCurrency is string && data.defaultCurrency in ['YER', 'SAR', 'USD']
+        && (!('allowNegativeStock' in data) || data.allowNegativeStock is bool)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'invoiceNumber', 'type', 'saleMode', 'date', 'partyName',
+          'currencyCode', 'subtotal', 'discountAmount', 'otherFees', 'netAmount',
+          'status', 'isLocked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'invoiceNumber', 'type', 'saleMode', 'isReturn', 'date', 'partyName',
+          'currencyCode', 'subtotal', 'discountAmount', 'otherFees', 'netAmount',
+          'paidAmount', 'remainingAmount', 'status', 'isLocked', 'itemsSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40
+        && data.type is string && data.type in ['sale', 'purchase']
+        && data.saleMode is string && data.saleMode in ['cash', 'credit']
+        && (!('isReturn' in data) || data.isReturn is bool)
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 30
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120
+        && data.currencyCode is string && data.currencyCode in ['YER', 'SAR', 'USD', 'AED', 'EUR']
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discountAmount is number && data.discountAmount >= 0
+        && data.otherFees is number && data.otherFees >= 0
+        && data.netAmount is number && data.netAmount >= 0
+        && (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0))
+        && (!('remainingAmount' in data) || (data.remainingAmount is number && data.remainingAmount >= 0))
+        && data.status is string && data.status in ['paid', 'partial', 'pending']
+        && data.isLocked is bool
+        && (!('itemsSummary' in data) || (data.itemsSummary is string && data.itemsSummary.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidItem(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'name', 'unit', 'costPrice', 'salePrice',
+          'quantity', 'inboundQty', 'outboundQty', 'minAlertQuantity', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'name', 'barcode', 'category', 'unit', 'costPrice', 'salePrice',
+          'wholesalePrice', 'quantity', 'inboundQty', 'outboundQty', 'minAlertQuantity',
+          'warehouseId', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 64))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 60))
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30
+        && data.costPrice is number && data.costPrice >= 0
+        && data.salePrice is number && data.salePrice >= 0
+        && (!('wholesalePrice' in data) || (data.wholesalePrice is number && data.wholesalePrice >= 0))
+        && data.quantity is number
+        && data.inboundQty is number && data.inboundQty >= 0
+        && data.outboundQty is number && data.outboundQty >= 0
+        && data.minAlertQuantity is number && data.minAlertQuantity >= 0
+        && (!('warehouseId' in data) || (data.warehouseId is string && data.warehouseId.size() <= 64))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'referenceNumber', 'txType', 'date',
+          'accountName', 'amount', 'currency', 'description', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'referenceNumber', 'txType', 'date',
+          'accountName', 'amount', 'currency', 'description', 'relatedInvoiceNumber', 'createdAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.referenceNumber is string && data.referenceNumber.size() >= 1 && data.referenceNumber.size() <= 50
+        && data.txType is string && data.txType in ['receipt', 'payment', 'journal', 'adjustment']
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 30
+        && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 120
+        && data.amount is number && data.amount >= 0
+        && data.currency is string && data.currency in ['YER', 'SAR', 'USD', 'يمني', 'سعودي', 'دولار']
+        && data.description is string && data.description.size() <= 500
+        && (!('relatedInvoiceNumber' in data) || (data.relatedInvoiceNumber is string && data.relatedInvoiceNumber.size() <= 50))
+        && data.createdAt == request.time;
+    }
+
+    function isValidChartAccount(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'code', 'name', 'category', 'nature', 'balance', 'currency', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'code', 'name', 'category', 'nature', 'balance', 'currency', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.category is string && data.category in ['أصول', 'التزامات', 'إيرادات', 'مصروفات']
+        && data.nature is string && data.nature in ['مدين', 'دائن']
+        && data.balance is number
+        && data.currency is string && data.currency in ['YER', 'SAR', 'USD']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidNetworkDevice(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'deviceName', 'roleMode', 'pairingCode', 'isOnline',
+          'canSales', 'canInventory', 'canReports', 'canInvoices', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'deviceName', 'roleMode', 'pairingCode', 'localAddress', 'platform',
+          'isOnline', 'canSales', 'canInventory', 'canReports', 'canInvoices', 'lastSyncAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 80
+        && data.roleMode is string && data.roleMode in ['primary', 'secondary']
+        && data.pairingCode is string && data.pairingCode.size() >= 4 && data.pairingCode.size() <= 16
+        && (!('localAddress' in data) || (data.localAddress is string && data.localAddress.size() <= 120))
+        && (!('platform' in data) || (data.platform is string && data.platform.size() <= 40))
+        && data.isOnline is bool
+        && data.canSales is bool
+        && data.canInventory is bool
+        && data.canReports is bool
+        && data.canInvoices is bool
+        && (!('lastSyncAt' in data) || (data.lastSyncAt is string && data.lastSyncAt.size() <= 40))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSubscription(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'planType', 'status', 'currencyCode', 'priceAmount',
+          'maxDevices', 'remoteAccessEnabled', 'expiresAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'planType', 'status', 'currencyCode', 'priceAmount',
+          'maxDevices', 'remoteAccessEnabled', 'autoCloudSync', 'startedAt', 'expiresAt',
+          'activationRef', 'merchantCode', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.planType is string && data.planType in ['trial', 'monthly', 'annual', 'enterprise']
+        && data.status is string && data.status in ['active', 'trial', 'expired', 'pending']
+        && data.currencyCode is string && data.currencyCode in ['YER', 'SAR', 'USD']
+        && data.priceAmount is number && data.priceAmount >= 0
+        && data.maxDevices is number && data.maxDevices >= 1 && data.maxDevices <= 100
+        && data.remoteAccessEnabled is bool
+        && (!('autoCloudSync' in data) || data.autoCloudSync is bool)
+        && (!('startedAt' in data) || (data.startedAt is string && data.startedAt.size() <= 40))
+        && data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 40
+        && (!('activationRef' in data) || (data.activationRef is string && data.activationRef.size() <= 64))
+        && (!('merchantCode' in data) || (data.merchantCode is string && data.merchantCode.size() <= 32))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSubUserStaff(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'username', 'roleKey', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'fullName', 'username', 'roleKey', 'status', 'deviceName', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 40
+        && data.roleKey is string && data.roleKey in ['admin', 'cashier', 'warehouse_keeper', 'accountant']
+        && data.status is string && data.status in ['active', 'suspended']
+        && (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 80))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceSyncSnapshot(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'sourceDeviceId', 'revision', 'stateJson', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'sourceDeviceId', 'sourceDeviceName', 'revision', 'stateJson', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.sourceDeviceId is string && data.sourceDeviceId.size() >= 1 && data.sourceDeviceId.size() <= 64
+        && (!('sourceDeviceName' in data) || (data.sourceDeviceName is string && data.sourceDeviceName.size() <= 80))
+        && data.revision is number && data.revision >= 0
+        && data.stateJson is string && data.stateJson.size() >= 2 && data.stateJson.size() <= 850000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCloudBackup(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'backupAt', 'deviceName', 'itemsCount',
+          'invoicesCount', 'accountsCount', 'vouchersCount', 'stateJson', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'backupAt', 'deviceName', 'itemsCount',
+          'invoicesCount', 'accountsCount', 'vouchersCount', 'stateJson', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.backupAt is string && data.backupAt.size() >= 4 && data.backupAt.size() <= 50
+        && data.deviceName is string && data.deviceName.size() <= 80
+        && data.itemsCount is number && data.itemsCount >= 0
+        && data.invoicesCount is number && data.invoicesCount >= 0
+        && data.accountsCount is number && data.accountsCount >= 0
+        && data.vouchersCount is number && data.vouchersCount >= 0
+        && data.stateJson is string && data.stateJson.size() >= 2 && data.stateJson.size() <= 850000
+        && data.updatedAt == request.time;
+    }
+
+    // =========================================================
+    // Collection Match Blocks
+    // =========================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidMerchantProfile(incoming(), userId);
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidMerchantProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'phone', 'address', 'vatNumber', 'defaultCurrency', 'allowNegativeStock', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // 1. Invoices (Terminal State Locking when isLocked == true)
+      match /invoices/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(invoiceId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(invoiceId)
+          && isValidInvoice(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(invoiceId)
+          && isValidInvoice(incoming(), userId)
+          && existing().isLocked == false
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'paidAmount', 'remainingAmount', 'isLocked', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(invoiceId)
+          && existing().isLocked == false;
+      }
+
+      // 2. Inventory Items (with inboundQty & outboundQty)
+      match /items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidItem(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'barcode', 'category', 'unit', 'costPrice', 'salePrice',
+            'wholesalePrice', 'quantity', 'inboundQty', 'outboundQty',
+            'minAlertQuantity', 'warehouseId', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(itemId);
+      }
+
+      // 3. Transactions (Append-Only Ledger: Vouchers, Journals, Adjustments)
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId);
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // 4. Chart of Accounts
+      match /chartOfAccounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(accountId)
+          && isValidChartAccount(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(accountId)
+          && isValidChartAccount(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'balance', 'currency', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // 5. Wi-Fi / LAN Paired Devices (Isolated per Merchant)
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(deviceId)
+          && isValidNetworkDevice(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(deviceId)
+          && isValidNetworkDevice(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceName', 'roleMode', 'pairingCode', 'localAddress', 'platform',
+            'isOnline', 'canSales', 'canInventory', 'canReports', 'canInvoices', 'lastSyncAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(deviceId);
+      }
+
+      // 6. Merchant Subscription & Remote Access Record (Isolated per Merchant)
+      match /subscription/{subId} {
+        allow get: if isOwner(userId) && isValidId(subId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(subId)
+          && isValidSubscription(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(subId)
+          && isValidSubscription(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'planType', 'status', 'currencyCode', 'priceAmount',
+            'maxDevices', 'remoteAccessEnabled', 'autoCloudSync', 'startedAt', 'expiresAt',
+            'activationRef', 'merchantCode', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // 7. Sub-Users / Store Staff Roles (Isolated per Merchant)
+      match /staff/{staffId} {
+        allow get: if isOwner(userId) && isValidId(staffId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(staffId)
+          && isValidSubUserStaff(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(staffId)
+          && isValidSubUserStaff(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'username', 'roleKey', 'status', 'deviceName', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(staffId);
+      }
+
+      // 8. Real-time Multi-Device Workspace Snapshot (Isolated per Merchant)
+      match /workspaceSync/{syncId} {
+        allow get: if isOwner(userId) && isValidId(syncId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(syncId)
+          && isValidWorkspaceSyncSnapshot(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(syncId)
+          && isValidWorkspaceSyncSnapshot(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceDeviceId', 'sourceDeviceName', 'revision', 'stateJson', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // 9. Manual Cloud Backup Snapshots (Isolated per Merchant)
+      match /backups/{backupId} {
+        allow get: if isOwner(userId) && isValidId(backupId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(backupId)
+          && isValidCloudBackup(incoming(), userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(backupId)
+          && isValidCloudBackup(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'backupAt', 'deviceName', 'itemsCount', 'invoicesCount',
+            'accountsCount', 'vouchersCount', 'stateJson', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,649 @@
+{
+  "entities": {
+    "MerchantProfile": {
+      "title": "MerchantProfile",
+      "description": "Store identity, branding settings, and user workspace preferences",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the merchant owner"
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Store or company display name"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Merchant contact phone"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Store physical address"
+        },
+        "vatNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Tax / VAT registration number"
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["YER", "SAR", "USD"],
+          "description": "Default system currency"
+        },
+        "allowNegativeStock": {
+          "type": "boolean",
+          "description": "Whether selling below zero triggers warning"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": ["userId", "storeName", "defaultCurrency", "updatedAt"]
+    },
+    "InvoiceRecord": {
+      "title": "InvoiceRecord",
+      "description": "Sales and purchase invoices with financial summary and immutability lock",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "type": {
+          "type": "string",
+          "enum": ["sale", "purchase"]
+        },
+        "saleMode": {
+          "type": "string",
+          "enum": ["cash", "credit"]
+        },
+        "isReturn": {
+          "type": "boolean"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30
+        },
+        "partyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["YER", "SAR", "USD", "AED", "EUR"]
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discountAmount": {
+          "type": "number"
+        },
+        "otherFees": {
+          "type": "number"
+        },
+        "netAmount": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "remainingAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "partial", "pending"]
+        },
+        "isLocked": {
+          "type": "boolean",
+          "description": "Locks posted invoices against arbitrary edits; only adjustment entries allowed"
+        },
+        "itemsSummary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "invoiceNumber",
+        "type",
+        "saleMode",
+        "date",
+        "partyName",
+        "currencyCode",
+        "subtotal",
+        "discountAmount",
+        "otherFees",
+        "netAmount",
+        "status",
+        "isLocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InventoryItemRecord": {
+      "title": "InventoryItemRecord",
+      "description": "Inventory items tracking prices, stock balance, inbound and outbound quantities",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "barcode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "costPrice": {
+          "type": "number"
+        },
+        "salePrice": {
+          "type": "number"
+        },
+        "wholesalePrice": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "inboundQty": {
+          "type": "number",
+          "description": "Total cumulative inbound stock quantity"
+        },
+        "outboundQty": {
+          "type": "number",
+          "description": "Total cumulative outbound stock quantity"
+        },
+        "minAlertQuantity": {
+          "type": "number"
+        },
+        "warehouseId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "unit",
+        "costPrice",
+        "salePrice",
+        "quantity",
+        "inboundQty",
+        "outboundQty",
+        "minAlertQuantity",
+        "updatedAt"
+      ]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Vouchers, daily journal entries, adjustment entries, and cashbox movements across currencies",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenceNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "txType": {
+          "type": "string",
+          "enum": ["receipt", "payment", "journal", "adjustment"]
+        },
+        "date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["YER", "SAR", "USD", "يمني", "سعودي", "دولار"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "relatedInvoiceNumber": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "referenceNumber",
+        "txType",
+        "date",
+        "accountName",
+        "amount",
+        "currency",
+        "description",
+        "createdAt"
+      ]
+    },
+    "ChartAccountRecord": {
+      "title": "ChartAccountRecord",
+      "description": "Chart of accounts structure (Assets, Liabilities, Revenues, Expenses) and party accounts",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["أصول", "التزامات", "إيرادات", "مصروفات"]
+        },
+        "nature": {
+          "type": "string",
+          "enum": ["مدين", "دائن"]
+        },
+        "balance": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["YER", "SAR", "USD"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "code",
+        "name",
+        "category",
+        "nature",
+        "balance",
+        "currency",
+        "updatedAt"
+      ]
+    },
+    "NetworkDeviceRecord": {
+      "title": "NetworkDeviceRecord",
+      "description": "Wi-Fi / LAN connected terminals and their per-module network permissions isolated per merchant",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "roleMode": {
+          "type": "string",
+          "enum": ["primary", "secondary"]
+        },
+        "pairingCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "localAddress": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "platform": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "canSales": {
+          "type": "boolean"
+        },
+        "canInventory": {
+          "type": "boolean"
+        },
+        "canReports": {
+          "type": "boolean"
+        },
+        "canInvoices": {
+          "type": "boolean"
+        },
+        "lastSyncAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "deviceName",
+        "roleMode",
+        "pairingCode",
+        "isOnline",
+        "canSales",
+        "canInventory",
+        "canReports",
+        "canInvoices",
+        "updatedAt"
+      ]
+    },
+    "MerchantSubscriptionRecord": {
+      "title": "MerchantSubscriptionRecord",
+      "description": "Merchant subscription package, expiry, tri-currency pricing, and remote access enablement",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planType": {
+          "type": "string",
+          "enum": ["trial", "monthly", "annual", "enterprise"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "trial", "expired", "pending"]
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["YER", "SAR", "USD"]
+        },
+        "priceAmount": {
+          "type": "number"
+        },
+        "maxDevices": {
+          "type": "number"
+        },
+        "remoteAccessEnabled": {
+          "type": "boolean"
+        },
+        "autoCloudSync": {
+          "type": "boolean"
+        },
+        "startedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "activationRef": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "merchantCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "planType",
+        "status",
+        "currencyCode",
+        "priceAmount",
+        "maxDevices",
+        "remoteAccessEnabled",
+        "expiresAt",
+        "updatedAt"
+      ]
+    },
+    "SubUserStaffRecord": {
+      "title": "SubUserStaffRecord",
+      "description": "Sub-users / branch cashiers and storekeepers belonging to a merchant account with scoped roles",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "roleKey": {
+          "type": "string",
+          "enum": ["admin", "cashier", "warehouse_keeper", "accountant"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "fullName", "username", "roleKey", "status", "updatedAt"]
+    },
+    "WorkspaceSyncSnapshot": {
+      "title": "WorkspaceSyncSnapshot",
+      "description": "Real-time bidirectional encrypted/structured store state snapshot synchronized across all merchant devices",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sourceDeviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "revision": {
+          "type": "number"
+        },
+        "stateJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 850000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "sourceDeviceId", "revision", "stateJson", "updatedAt"]
+    },
+    "CloudBackupSnapshot": {
+      "title": "CloudBackupSnapshot",
+      "description": "Manual cloud backup snapshot created by the merchant with item counts and device origin",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "backupAt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 50
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "itemsCount": {
+          "type": "number"
+        },
+        "invoicesCount": {
+          "type": "number"
+        },
+        "accountsCount": {
+          "type": "number"
+        },
+        "vouchersCount": {
+          "type": "number"
+        },
+        "stateJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 850000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "backupAt",
+        "deviceName",
+        "itemsCount",
+        "invoicesCount",
+        "accountsCount",
+        "vouchersCount",
+        "stateJson",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/MerchantProfile" },
+      "description": "Merchant profile and store settings"
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceRecord" },
+      "description": "Sales and purchase invoices with lock integrity"
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItemRecord" },
+      "description": "Inventory items with inbound and outbound quantities"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Vouchers, journal entries, and adjustment records"
+    },
+    "/users/{userId}/chartOfAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/ChartAccountRecord" },
+      "description": "Chart of accounts hierarchy and balances"
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/NetworkDeviceRecord" },
+      "description": "Wi-Fi / LAN paired devices and network access permissions per merchant"
+    },
+    "/users/{userId}/subscription/{subId}": {
+      "schema": { "$ref": "#/entities/MerchantSubscriptionRecord" },
+      "description": "Merchant subscription plan, status, expiry, and remote access state"
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/SubUserStaffRecord" },
+      "description": "Sub-users / terminals assigned to the merchant with role permissions"
+    },
+    "/users/{userId}/workspaceSync/{syncId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSyncSnapshot" },
+      "description": "Real-time multi-device workspace snapshot isolated strictly to the merchant Google UID"
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/CloudBackupSnapshot" },
+      "description": "Manual merchant cloud backup snapshot isolated strictly per Google UID"
+    }
+  }
+}

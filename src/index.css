@@ -1,0 +1,202 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+[data-accent="teal"] {
+  --app-accent: #0d9488;
+  --app-accent-hover: #0f766e;
+  --app-accent-soft: rgba(13, 148, 136, 0.12);
+  --app-accent-border: rgba(13, 148, 136, 0.35);
+  --app-accent-text: #0f766e;
+}
+
+.dark[data-accent="teal"],
+.dark [data-accent="teal"] {
+  --app-accent-text: #2dd4bf;
+}
+
+[data-accent="emerald"] {
+  --app-accent: #059669;
+  --app-accent-hover: #047857;
+  --app-accent-soft: rgba(5, 150, 105, 0.12);
+  --app-accent-border: rgba(5, 150, 105, 0.35);
+  --app-accent-text: #047857;
+}
+
+.dark[data-accent="emerald"] {
+  --app-accent-text: #34d399;
+}
+
+[data-accent="indigo"] {
+  --app-accent: #4f46e5;
+  --app-accent-hover: #4338ca;
+  --app-accent-soft: rgba(79, 70, 229, 0.12);
+  --app-accent-border: rgba(79, 70, 229, 0.35);
+  --app-accent-text: #4338ca;
+}
+
+.dark[data-accent="indigo"] {
+  --app-accent-text: #818cf8;
+}
+
+[data-accent="blue"] {
+  --app-accent: #2563eb;
+  --app-accent-hover: #1d4ed8;
+  --app-accent-soft: rgba(37, 99, 235, 0.12);
+  --app-accent-border: rgba(37, 99, 235, 0.35);
+  --app-accent-text: #1d4ed8;
+}
+
+.dark[data-accent="blue"] {
+  --app-accent-text: #60a5fa;
+}
+
+[data-accent="amber"] {
+  --app-accent: #d97706;
+  --app-accent-hover: #b45309;
+  --app-accent-soft: rgba(217, 119, 6, 0.14);
+  --app-accent-border: rgba(217, 119, 6, 0.35);
+  --app-accent-text: #b45309;
+}
+
+.dark[data-accent="amber"] {
+  --app-accent-text: #fbbf24;
+}
+
+.app-accent-bg {
+  background-color: var(--app-accent);
+  color: #ffffff;
+}
+
+.app-accent-bg:hover {
+  background-color: var(--app-accent-hover);
+}
+
+.app-accent-soft {
+  background-color: var(--app-accent-soft);
+  color: var(--app-accent-text);
+}
+
+.app-accent-border {
+  border-color: var(--app-accent);
+}
+
+.app-accent-text {
+  color: var(--app-accent-text);
+}
+
+[data-icon-style="outline"] svg.lucide {
+  stroke-width: 1.5;
+}
+
+[data-icon-style="bold"] svg.lucide {
+  stroke-width: 2.35;
+}
+
+@layer base {
+  body {
+    font-family: 'Cairo', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  ::selection {
+    background-color: var(--app-accent);
+    color: #ffffff;
+  }
+  
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+  }
+  .dark ::-webkit-scrollbar-thumb {
+    background: #334155;
+  }
+}
+
+.reading-mode-paper {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  body:has(.print-modal-root) .print-app-shell {
+    display: none !important;
+  }
+
+  .print-modal-root {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+  }
+
+  .print-modal-card {
+    position: static !important;
+    max-width: none !important;
+    max-height: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-modal-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    display: block !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+}

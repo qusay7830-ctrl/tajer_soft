@@ -1,0 +1,8 @@
+{
+  "name": "Remix تاجر سوفت",
+  "description": "نظام إدارة المبيعات، المشتريات، المخزون، الحسابات والسندات المالية المتكامل للشركات والمتاجر",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
