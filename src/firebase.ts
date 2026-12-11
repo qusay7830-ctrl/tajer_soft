@@ -16,6 +16,8 @@ import {
 import {
   initializeFirestore,
   memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   getFirestore,
   enableNetwork,
   doc,
@@ -76,11 +78,19 @@ function getOrCreateFirebaseSingleton(): TajerFirebaseSingleton {
 
   let dbInstance: Firestore;
   try {
+    let cacheStrategy;
+    try {
+      cacheStrategy = persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      });
+    } catch {
+      cacheStrategy = memoryLocalCache();
+    }
     dbInstance = initializeFirestore(
       appInstance,
       {
-        localCache: memoryLocalCache(),
-        experimentalAutoDetectLongPolling: true,
+        localCache: cacheStrategy,
+        experimentalForceLongPolling: true,
         ignoreUndefinedProperties: true,
       },
       firebaseConfig.firestoreDatabaseId
@@ -280,21 +290,28 @@ export async function ensureFirestoreNetwork(): Promise<void> {
   }
 }
 
-// Validate Connection to Firestore when authenticated without toggling disableNetwork (prevents b815/ca9 stream assertions)
+// Validate Connection to Firestore without blocking offline operation
 export async function testFirestoreConnection(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
-  if (!auth.currentUser) {
-    return false;
-  }
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await Promise.race([
+      getDocFromServer(doc(db, 'test', 'connection')),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('the client is offline (timeout)')), 6000)
+      ),
+    ]);
     return true;
   } catch (error) {
-    if (isOfflineOrTransportError(error) || isFirestoreInternalAssertion(error)) {
+    if (
+      isOfflineOrTransportError(error) ||
+      isFirestoreInternalAssertion(error) ||
+      (error instanceof Error && error.message.includes('the client is offline'))
+    ) {
       return false;
     }
+    // A permission-denied response confirms the Cloud Firestore backend responded cleanly
     return true;
   }
 }

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatDateWithDay } from '../utils/tafqeet';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const Header: React.FC = () => {
   const {
@@ -405,6 +406,8 @@ export const Header: React.FC = () => {
             )}
             <span className="hidden xl:inline">{syncStatusLabel}</span>
           </button>
+
+          <PWAInstallButton />
 
           <button
             type="button"

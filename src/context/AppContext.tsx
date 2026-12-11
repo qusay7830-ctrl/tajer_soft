@@ -124,6 +124,7 @@ import {
 import {
   auth,
   ensureFirestoreNetwork,
+  testFirestoreConnection,
   signInWithGooglePopup,
   signInWithFacebookPopup,
   signOutFirebase,
@@ -2422,6 +2423,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authSyncLockRef.current = true;
         try {
           setCloudSyncStatus('syncing');
+          const backendReachable = await testFirestoreConnection();
+          if (cancelled) return;
+          if (!backendReachable) {
+            setCloudSyncStatus('offline');
+            setLastSynced('يعمل محلياً (تعذر الوصول للخادم السحابي مؤقتاً)');
+            return;
+          }
           const verifiedSub = await verifyAndSyncMerchantSubscription(user.uid);
           if (cancelled) return;
           const [remoteSnap, counts, manualBackupRes] = await Promise.all([
@@ -11295,9 +11303,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Firestore real-time subscription status listener (always active when signed in with verified Google email)
+  // Firestore real-time subscription status listener (always active when signed in & online)
   useEffect(() => {
-    if (!isCloudAuthTrusted(firebaseUser) || !firebaseUser) return;
+    if (!isCloudAuthTrusted(firebaseUser) || !firebaseUser || !isOnline) return;
     const unsubSub = subscribeToSubscriptionFromCloud(firebaseUser.uid, (cloudSub) => {
       if (!cloudSub) return;
       const expTs = cloudSub.expiresAt ? Date.parse(cloudSub.expiresAt) : NaN;
@@ -11344,11 +11352,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (fn) => fn !== unsubSub
       );
     };
-  }, [firebaseUser]);
+  }, [firebaseUser, isOnline]);
 
   // Firestore real-time workspace listeners when Remote Cloud Access is enabled & subscription active/trial
   useEffect(() => {
     const canRemoteSync =
+      isOnline &&
       isCloudAuthTrusted(firebaseUser) &&
       subscription.remoteAccessEnabled &&
       (subscription.status === 'active' || subscription.status === 'trial');
