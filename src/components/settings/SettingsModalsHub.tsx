@@ -15,6 +15,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { parseBulkAccountsCsv, parseBulkProductsCsv } from '../../utils/settingsTools';
+import {
+  readTextFileSafely,
+  triggerSafeFileDownload,
+} from '../../utils/mediaPermissions';
 
 export type ActiveSettingsModal =
   | null
@@ -78,22 +82,29 @@ export const SettingsModalsHub: React.FC<SettingsModalsHubProps> = ({
       importKind === 'products'
         ? '\uFEFFاسم الصنف,الباركود,التصنيف,الوحدة,التكلفة,سعر البيع,سعر الجملة,الكمية,حد التنبيه\nسكر أبيض 5كيلو,6281001001,مواد غذائية,كيس,2800,3200,3000,40,5\nشاي ممتاز علبة,6281001002,مشروبات,علبة,1400,1700,1550,25,5'
         : '\uFEFFالاسم,النوع,الهاتف,الرصيد,سقف الدين\nمؤسسة الخير التجارية,عميل,777123456,0,500000\nشركة المورد الأول,مورد,777654321,0,0';
-    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = importKind === 'products' ? 'sample-products.csv' : 'sample-accounts.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    const dl = triggerSafeFileDownload(
+      sample,
+      importKind === 'products' ? 'sample-products.csv' : 'sample-accounts.csv',
+      'text/csv;charset=utf-8;'
+    );
+    if (!dl.ok && dl.errorMessage) {
+      onNotify(dl.errorMessage);
+    }
   };
 
-  const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCsvFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setCsvRawText(String(reader.result || ''));
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    const readRes = await readTextFileSafely(file, {
+      allowedExtensions: ['.csv', '.txt'],
+      maxSizeMB: 10,
+    });
+    if (!readRes.ok || typeof readRes.text !== 'string') {
+      onNotify(readRes.errorMessage || 'تعذر قراءة ملف CSV المختار.');
+      return;
+    }
+    setCsvRawText(readRes.text);
   };
 
   const parsedProductsCount =
@@ -365,10 +376,10 @@ export const SettingsModalsHub: React.FC<SettingsModalsHubProps> = ({
                     <Download className="w-3.5 h-3.5" />
                     <span>تنزيل نموذج CSV</span>
                   </button>
-                  <label className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">
+                  <label className="min-h-[40px] flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
                     <span>اختيار ملف</span>
-                    <input type="file" accept=".csv,.txt" onChange={handleCsvFileUpload} className="hidden" />
+                    <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(e) => void handleCsvFileUpload(e)} className="sr-only" />
                   </label>
                 </div>
               </div>

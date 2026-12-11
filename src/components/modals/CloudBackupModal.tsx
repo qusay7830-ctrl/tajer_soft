@@ -17,6 +17,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import {
+  readTextFileSafely,
+  triggerSafeFileDownload,
+} from '../../utils/mediaPermissions';
 
 interface CloudBackupModalProps {
   isOpen: boolean;
@@ -38,6 +42,7 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
     importDatabaseJson,
     storeSettings,
     updateStoreSettings,
+    getBackupFileName,
   } = useApp();
 
   const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
@@ -79,27 +84,30 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
 
   const handleDownloadBackup = () => {
     const jsonStr = exportDatabaseJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `tajer-soft-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const fileName = getBackupFileName('json');
+    const dl = triggerSafeFileDownload(jsonStr, fileName, 'application/json;charset=utf-8');
+    if (!dl.ok) {
+      setImportStatus(dl.errorMessage || 'تعذر تنزيل ملف النسخة الاحتياطية.');
+    } else {
+      setCloudSuccess(`تم تنزيل ملف النسخة (${fileName}) بنجاح.`);
+      setTimeout(() => setCloudSuccess(null), 3500);
+    }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const content = event.target?.result as string;
-        if (content) {
-          setImportText(content);
-        }
-      };
-      reader.readAsText(file);
+    e.target.value = '';
+    if (!file) return;
+    setImportStatus(null);
+    const readRes = await readTextFileSafely(file, {
+      allowedExtensions: ['.json'],
+      maxSizeMB: 25,
+    });
+    if (!readRes.ok || typeof readRes.text !== 'string') {
+      setImportStatus(readRes.errorMessage || 'تعذر قراءة ملف النسخة الاحتياطية.');
+      return;
     }
+    setImportText(readRes.text);
   };
 
   const handleApplyRestore = () => {

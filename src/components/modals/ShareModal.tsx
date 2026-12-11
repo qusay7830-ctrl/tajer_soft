@@ -8,8 +8,14 @@ import {
   Check,
   Send,
   Mail,
+  AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import {
+  copyTextSafely,
+  readTextFileSafely,
+  triggerSafeFileDownload,
+} from '../../utils/mediaPermissions';
 
 export const ShareModal: React.FC = () => {
   const {
@@ -21,11 +27,17 @@ export const ShareModal: React.FC = () => {
     vouchers,
     formatCurrency,
     currentRolePermissions,
+    getBackupFileName,
   } = useApp();
 
   const [copied, setCopied] = useState(false);
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [pendingFilePreview, setPendingFilePreview] = useState<{
+    fileName: string;
+    rawJson: string;
+    countsLabel: string;
+  } | null>(null);
 
   if (!modalState.shareData) return null;
 
@@ -70,12 +82,12 @@ _تم الإصدار آلياً بواسطة تطبيق تاجر سوفت ERP_`;
   )}&body=${encodedSummary}`;
 
   const handleCopySummary = async () => {
-    try {
-      await navigator.clipboard.writeText(dailySummaryText);
+    const res = await copyTextSafely(dailySummaryText);
+    if (res.ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch (e) {
-      console.error(e);
+    } else {
+      setImportStatus(res.errorMessage || 'تعذر النسخ إلى الحافظة.');
     }
   };
 
@@ -85,29 +97,53 @@ _تم الإصدار آلياً بواسطة تطبيق تاجر سوفت ERP_`;
       return;
     }
     const jsonStr = exportDatabaseJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `tajer-soft-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const fileName = getBackupFileName('json');
+    const dl = triggerSafeFileDownload(jsonStr, fileName, 'application/json;charset=utf-8');
+    setImportStatus(
+      dl.ok
+        ? `تم تنزيل ملف النسخة الاحتياطية (${fileName}) بنجاح!`
+        : dl.errorMessage || 'تعذر تنزيل ملف النسخة الاحتياطية.'
+    );
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const ok = importDatabaseJson(String(reader.result || ''));
-      setImportStatus(
-        ok
-          ? 'تمت استعادة البيانات من الملف بنجاح!'
-          : 'خطأ في صيغة الملف! الرجاء التأكد من اختيار ملف JSON صالح.'
-      );
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    setImportStatus(null);
+    const readRes = await readTextFileSafely(file, {
+      allowedExtensions: ['.json'],
+      maxSizeMB: 25,
+    });
+    if (!readRes.ok || typeof readRes.text !== 'string') {
+      setImportStatus(readRes.errorMessage || 'تعذر قراءة الملف المختار.');
+      return;
+    }
+    try {
+      const parsed = JSON.parse(readRes.text);
+      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+      const items = Array.isArray(parsed.products) ? parsed.products.length : 0;
+      const invs = Array.isArray(parsed.invoices) ? parsed.invoices.length : 0;
+      const accs = Array.isArray(parsed.accounts) ? parsed.accounts.length : 0;
+      setPendingFilePreview({
+        fileName: file.name,
+        rawJson: readRes.text,
+        countsLabel: `${items} صنف · ${invs} فاتورة · ${accs} حساب`,
+      });
+    } catch {
+      setImportStatus('صيغة الملف غير صالحة! الرجاء التأكد من اختيار ملف JSON خاص بالنظام.');
+    }
+  };
+
+  const handleConfirmFileRestore = () => {
+    if (!pendingFilePreview) return;
+    const ok = importDatabaseJson(pendingFilePreview.rawJson);
+    setPendingFilePreview(null);
+    setImportStatus(
+      ok
+        ? 'تمت استعادة البيانات من الملف بنجاح!'
+        : 'تعذر استعادة البيانات — تأكد من سلامة محتوى الملف.'
+    );
   };
 
   const handleImportSubmit = () => {
@@ -218,17 +254,46 @@ _تم الإصدار آلياً بواسطة تطبيق تاجر سوفت ERP_`;
               <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                 استرجاع نسخة احتياطية سابقة
               </h4>
-              <label className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 rounded-lg cursor-pointer hover:bg-indigo-100">
+              <label className="min-h-[40px] flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 rounded-lg cursor-pointer hover:bg-indigo-100">
                 <Upload className="w-3.5 h-3.5" />
                 <span>اختيار ملف .json</span>
                 <input
                   type="file"
                   accept=".json,application/json"
-                  onChange={handleFileUpload}
-                  className="hidden"
+                  onChange={(e) => void handleFileUpload(e)}
+                  className="sr-only"
                 />
               </label>
             </div>
+            {pendingFilePreview && (
+              <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 space-y-2">
+                <div className="flex items-start gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                  <div>
+                    <div>تأكيد استعادة الملف ({pendingFilePreview.fileName})</div>
+                    <div className="text-[11px] font-normal mt-0.5">
+                      سيتم استبدال البيانات الحالية بمحتوى الملف ({pendingFilePreview.countsLabel}).
+                    </div>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingFilePreview(null)}
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmFileRestore}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    تأكيد الاستعادة
+                  </button>
+                </div>
+              </div>
+            )}
             <textarea
               rows={3}
               value={importText}
@@ -238,7 +303,7 @@ _تم الإصدار آلياً بواسطة تطبيق تاجر سوفت ERP_`;
             />
             {importStatus && (
               <div
-                className={`text-xs p-2 rounded-lg font-semibold ${
+                className={`text-xs p-2.5 rounded-lg font-semibold leading-relaxed ${
                   importStatus.includes('بنجاح')
                     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
                     : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
@@ -250,7 +315,7 @@ _تم الإصدار آلياً بواسطة تطبيق تاجر سوفت ERP_`;
             <button
               onClick={handleImportSubmit}
               disabled={!importText.trim()}
-              className="w-full py-2 text-xs font-bold text-white bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 rounded-lg disabled:opacity-40 transition-colors"
+              className="w-full py-2 text-xs font-bold text-white bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 rounded-lg disabled:opacity-40 transition-colors cursor-pointer"
             >
               استرجاع وتحديث قاعدة البيانات
             </button>

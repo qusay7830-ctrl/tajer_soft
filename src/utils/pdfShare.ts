@@ -270,71 +270,96 @@ export function buildWhatsappShareHref(payload: PdfSharePayload, phone?: string)
   return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
+import {
+  formatPermissionOrFileError,
+  triggerSafeFileDownload,
+} from './mediaPermissions';
+
 export async function openOrSharePdfFile(
   file: File,
   title: string,
   summaryText: string,
   mode: 'android_chooser' | 'open_viewer' | 'download' = 'android_chooser'
-): Promise<{ status: 'shared' | 'opened' | 'downloaded' | 'cancelled'; message: string }> {
-  if (mode === 'android_chooser' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-    try {
-      const canShareFiles =
-        typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
-      if (canShareFiles) {
-        await navigator.share({
-          title,
-          text: summaryText,
-          files: [file],
-        });
-        return {
-          status: 'shared',
-          message: 'تم فتح نافذة اختيار التطبيقات (Drive / عارض PDF / الطباعة / المشاركة) بنجاح.',
-        };
+): Promise<{
+  status: 'shared' | 'opened' | 'downloaded' | 'cancelled' | 'permission_denied';
+  message: string;
+}> {
+  let shareBlockedNote: string | null = null;
+
+  if (mode === 'android_chooser') {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        const canShareFiles =
+          typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+        if (canShareFiles) {
+          await navigator.share({
+            title,
+            text: summaryText,
+            files: [file],
+          });
+          return {
+            status: 'shared',
+            message: 'تم فتح نافذة اختيار التطبيقات (Drive / عارض PDF / الطباعة / المشاركة) بنجاح.',
+          };
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return {
+            status: 'cancelled',
+            message: 'تم إلغاء نافذة اختيار التطبيقات.',
+          };
+        }
+        shareBlockedNote = formatPermissionOrFileError(err, 'share');
       }
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return {
-          status: 'cancelled',
-          message: 'تم إلغاء نافذة اختيار التطبيقات.',
-        };
-      }
+    } else {
+      shareBlockedNote =
+        'مشاركة الملفات المباشرة غير مدعومة في هذا المتصفح — تم تنزيل ملف PDF مباشرة لفتحه من مدير الملفات أو Drive.';
     }
   }
 
-  const blobUrl = URL.createObjectURL(file);
-  if (mode === 'open_viewer') {
-    const viewLink = document.createElement('a');
-    viewLink.href = blobUrl;
-    viewLink.target = '_blank';
-    viewLink.rel = 'noopener noreferrer';
-    document.body.appendChild(viewLink);
-    viewLink.click();
-    document.body.removeChild(viewLink);
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+  try {
+    const blobUrl = URL.createObjectURL(file);
+    if (mode === 'open_viewer') {
+      const viewLink = document.createElement('a');
+      viewLink.href = blobUrl;
+      viewLink.target = '_blank';
+      viewLink.rel = 'noopener noreferrer';
+      document.body.appendChild(viewLink);
+      viewLink.click();
+      document.body.removeChild(viewLink);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+      return {
+        status: 'opened',
+        message: `تم فتح ملف PDF (${file.name}) للعرض والطباعة — إذا لم يفتح تلقائياً، اسمح بالنوافذ المنبثقة أو استخدم زر حفظ ملف PDF.`,
+      };
+    }
+
+    const dl = triggerSafeFileDownload(file, file.name, 'application/pdf');
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    if (!dl.ok) {
+      return {
+        status: 'permission_denied',
+        message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+      };
+    }
+
     return {
-      status: 'opened',
-      message: `تم فتح ملف PDF (${file.name}) للعرض والطباعة.`,
+      status: shareBlockedNote ? 'permission_denied' : 'downloaded',
+      message:
+        shareBlockedNote ||
+        `تم حفظ ملف PDF (${file.name}) على الجهاز — افتحه من مدير الملفات أو Drive أو عارض PDF.`,
+    };
+  } catch (err) {
+    return {
+      status: 'permission_denied',
+      message: formatPermissionOrFileError(err, 'files'),
     };
   }
-
-  const downloadLink = document.createElement('a');
-  downloadLink.href = blobUrl;
-  downloadLink.download = file.name;
-  downloadLink.rel = 'noopener';
-  document.body.appendChild(downloadLink);
-  downloadLink.click();
-  document.body.removeChild(downloadLink);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
-
-  return {
-    status: 'downloaded',
-    message: `تم حفظ ملف PDF (${file.name}) على الجهاز — افتحه من مدير الملفات أو Drive أو عارض PDF.`,
-  };
 }
 
 export async function shareProfessionalDocument(
   payload: PdfSharePayload
-): Promise<{ status: 'shared' | 'downloaded'; message: string }> {
+): Promise<{ status: 'shared' | 'downloaded' | 'cancelled' | 'permission_denied'; message: string }> {
   const html = buildPrintableHtmlDocument(payload);
   const safeSlug = (payload.fileName || payload.title || 'tajer-report')
     .replace(/[^\w\u0600-\u06FF-]+/g, '-')
@@ -374,19 +399,24 @@ export async function shareProfessionalDocument(
         status: 'shared',
         message: 'تمت مشاركة ملخص المستند بنجاح.',
       };
-    } catch {
-      // Fallback to direct printable file download
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return {
+          status: 'cancelled',
+          message: 'تم إلغاء نافذة المشاركة.',
+        };
+      }
+      // Fall back to safe download with clear notice
     }
   }
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const dl = triggerSafeFileDownload(blob, fileName, 'text/html;charset=utf-8');
+  if (!dl.ok) {
+    return {
+      status: 'permission_denied',
+      message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+    };
+  }
 
   return {
     status: 'downloaded',

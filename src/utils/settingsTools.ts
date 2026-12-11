@@ -8,6 +8,10 @@ import {
   Voucher,
   Warehouse,
 } from '../types';
+import {
+  formatPermissionOrFileError,
+  triggerSafeFileDownload,
+} from './mediaPermissions';
 
 /**
  * Plays crisp synthesized confirmation/alert tones using Web Audio API (Tools #86, #87).
@@ -176,15 +180,17 @@ export function exportAllSystemToExcelCsv(data: {
   });
 
   const csvContent = '\uFEFF' + lines.join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `tajer-soft-excel-export-${new Date().toISOString().split('T')[0]}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const dl = triggerSafeFileDownload(
+    csvContent,
+    `tajer-soft-excel-export-${new Date().toISOString().split('T')[0]}.csv`,
+    'text/csv;charset=utf-8;'
+  );
+  if (!dl.ok) {
+    return {
+      ok: false,
+      message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+    };
+  }
 
   return {
     ok: true,
@@ -341,15 +347,17 @@ export function exportConfidentialSecurityReport(params: {
   };
 
   const json = JSON.stringify(payload, null, 2);
-  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `tajer-security-audit-${new Date().toISOString().split('T')[0]}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const dl = triggerSafeFileDownload(
+    json,
+    `tajer-security-audit-${new Date().toISOString().split('T')[0]}.json`,
+    'application/json;charset=utf-8'
+  );
+  if (!dl.ok) {
+    return {
+      ok: false,
+      message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+    };
+  }
 
   return {
     ok: true,
@@ -534,15 +542,11 @@ export function exportFinancialReportToCsv(params: {
   params.rows.forEach((r) => {
     lines.push(r.map(escapeCsv).join(','));
   });
-  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `tajer-financial-report-${new Date().toISOString().split('T')[0]}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerSafeFileDownload(
+    '\uFEFF' + lines.join('\n'),
+    `tajer-financial-report-${new Date().toISOString().split('T')[0]}.csv`,
+    'text/csv;charset=utf-8;'
+  );
 }
 
 /**

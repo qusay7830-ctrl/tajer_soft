@@ -47,6 +47,11 @@ import {
   ToolSectionHeader,
 } from './SettingsToolPrimitives';
 import { ActiveSettingsModal } from './SettingsModalsHub';
+import {
+  formatPermissionOrFileError,
+  readTextFileSafely,
+  triggerSafeFileDownload,
+} from '../../utils/mediaPermissions';
 
 interface PanelsSecondaryProps {
   section: SettingsSectionId;
@@ -181,22 +186,21 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
       return;
     }
     const jsonStr = exportDatabaseJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = getBackupFileName('json');
-    a.click();
-    URL.revokeObjectURL(url);
+    const fileName = getBackupFileName('json');
+    const dl = triggerSafeFileDownload(jsonStr, fileName, 'application/json;charset=utf-8');
+    if (!dl.ok) {
+      onNotify(dl.errorMessage || formatPermissionOrFileError(null, 'files'));
+      return;
+    }
     updateStoreSettings({ lastBackupDate: new Date().toLocaleString('ar-YE') });
     onNotify(
       storeSettings.encryptLocalBackup
-        ? 'تم حفظ ملف النسخة الاحتياطية المشفرة بنجاح!'
-        : 'تم حفظ ملف النسخة الاحتياطية بنجاح!'
+        ? `تم حفظ ملف النسخة الاحتياطية المشفرة (${fileName}) بنجاح!`
+        : `تم حفظ ملف النسخة الاحتياطية (${fileName}) بنجاح!`
     );
   };
 
-  const handleImportJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -204,17 +208,20 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
       onNotify('استعادة قاعدة البيانات متاحة لمدير النظام فقط.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawJson = String(reader.result || '');
-      try {
-        JSON.parse(rawJson);
-        setPendingJsonRestore({ fileName: file.name, rawJson });
-      } catch {
-        onNotify('تعذر قراءة الملف — اختر ملف .json صالح.');
-      }
-    };
-    reader.readAsText(file);
+    const readRes = await readTextFileSafely(file, {
+      allowedExtensions: ['.json'],
+      maxSizeMB: 25,
+    });
+    if (!readRes.ok || typeof readRes.text !== 'string') {
+      onNotify(readRes.errorMessage || formatPermissionOrFileError(null, 'files'));
+      return;
+    }
+    try {
+      JSON.parse(readRes.text);
+      setPendingJsonRestore({ fileName: file.name, rawJson: readRes.text });
+    } catch {
+      onNotify('تعذر تحليل محتوى الملف — اختر ملف .json صالح خاص بنظام تاجر سوفت.');
+    }
   };
 
   const handleConfirmPendingJsonRestore = () => {
@@ -1132,7 +1139,7 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
             <label className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 text-white font-bold cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
               <span>استعادة من ملف .json</span>
-              <input type="file" accept=".json,application/json" onChange={handleImportJsonFile} className="hidden" />
+              <input type="file" accept=".json,application/json" onChange={(e) => void handleImportJsonFile(e)} className="sr-only" />
             </label>
             <button
               type="button"

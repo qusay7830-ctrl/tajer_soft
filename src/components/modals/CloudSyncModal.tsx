@@ -18,6 +18,7 @@ import {
   Repeat,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { triggerSafeFileDownload } from '../../utils/mediaPermissions';
 
 export const CloudSyncModal: React.FC = () => {
   const {
@@ -45,6 +46,7 @@ export const CloudSyncModal: React.FC = () => {
     cloudBackupInfo,
     saveCloudBackupNow,
     storeSettings,
+    getBackupFileName,
   } = useApp();
 
   const [snapshotNotice, setSnapshotNotice] = React.useState<string | null>(null);
@@ -55,15 +57,14 @@ export const CloudSyncModal: React.FC = () => {
 
   const handleDownloadJson = () => {
     const jsonStr = exportDatabaseJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `tajer-soft-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setSnapshotNotice('تم تنزيل ملف النسخة الاحتياطية الكاملة بنجاح.');
-    setTimeout(() => setSnapshotNotice(null), 2600);
+    const fileName = getBackupFileName('json');
+    const dl = triggerSafeFileDownload(jsonStr, fileName, 'application/json;charset=utf-8');
+    setSnapshotNotice(
+      dl.ok
+        ? `تم تنزيل ملف النسخة الاحتياطية (${fileName}) بنجاح.`
+        : dl.errorMessage || 'تعذر تنزيل ملف النسخة الاحتياطية.'
+    );
+    setTimeout(() => setSnapshotNotice(null), 4000);
   };
 
   const handleSaveSnapshot = async () => {

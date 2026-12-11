@@ -18,6 +18,11 @@ import { useApp } from '../../context/AppContext';
 import { CloudBackupRecordInfo } from '../../types';
 import { xorCipherDecrypt } from '../../utils/settingsTools';
 import { SettingsSectionId } from './SettingsToolPrimitives';
+import {
+  formatPermissionOrFileError,
+  readTextFileSafely,
+  triggerSafeFileDownload,
+} from '../../utils/mediaPermissions';
 
 interface BackupRestorePanelProps {
   onNotify: (msg: string) => void;
@@ -140,15 +145,13 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
     }
     const jsonStr = exportDatabaseJson();
     const fileName = getBackupFileName('json');
-    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const dl = triggerSafeFileDownload(jsonStr, fileName, 'application/json;charset=utf-8');
+    if (!dl.ok) {
+      const errMsg = dl.errorMessage || formatPermissionOrFileError(null, 'files');
+      setStatusNotice({ ok: false, text: errMsg });
+      onNotify(errMsg);
+      return;
+    }
     updateStoreSettings({ lastBackupDate: new Date().toLocaleString('ar-YE') });
     const msg = `تم تنزيل ملف النسخة الاحتياطية (${fileName}) على جهازك بنجاح.`;
     setStatusNotice({ ok: true, text: msg });
@@ -187,7 +190,7 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
     }
   };
 
-  const handleSelectJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -199,42 +202,49 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const rawText = String(reader.result || '');
-        let parsed = JSON.parse(rawText);
-        if (parsed && parsed.encrypted === true && typeof parsed.data === 'string') {
-          const decoded =
-            parsed.algorithm === 'TAJER-XOR-UTF8'
-              ? xorCipherDecrypt(
-                  parsed.data,
-                  storeSettings.backupEncryptionPassphrase || 'TAJER-SOFT-KEY-2026'
-                )
-              : decodeURIComponent(escape(atob(parsed.data)));
-          parsed = JSON.parse(decoded);
-        }
-        if (!parsed || typeof parsed !== 'object') {
-          throw new Error('Invalid JSON structure');
-        }
-        setCloudRestoreConfirm(null);
-        setJsonRestoreConfirm({
-          fileName: file.name,
-          rawJson: rawText,
-          exportedAt: String(parsed.backupAt || parsed.exportedAt || ''),
-          companyName: parsed.companyName ? String(parsed.companyName) : undefined,
-          itemsCount: Array.isArray(parsed.products) ? parsed.products.length : 0,
-          invoicesCount: Array.isArray(parsed.invoices) ? parsed.invoices.length : 0,
-          accountsCount: Array.isArray(parsed.accounts) ? parsed.accounts.length : 0,
-          vouchersCount: Array.isArray(parsed.vouchers) ? parsed.vouchers.length : 0,
-        });
-      } catch {
-        const msg = 'تعذر قراءة الملف — يرجى اختيار ملف .json صالح خاص بنظام تاجر سوفت.';
-        setStatusNotice({ ok: false, text: msg });
-        onNotify(msg);
+    const readRes = await readTextFileSafely(file, {
+      allowedExtensions: ['.json'],
+      maxSizeMB: 25,
+    });
+    if (!readRes.ok || typeof readRes.text !== 'string') {
+      const msg = readRes.errorMessage || formatPermissionOrFileError(null, 'files');
+      setStatusNotice({ ok: false, text: msg });
+      onNotify(msg);
+      return;
+    }
+
+    try {
+      const rawText = readRes.text;
+      let parsed = JSON.parse(rawText);
+      if (parsed && parsed.encrypted === true && typeof parsed.data === 'string') {
+        const decoded =
+          parsed.algorithm === 'TAJER-XOR-UTF8'
+            ? xorCipherDecrypt(
+                parsed.data,
+                storeSettings.backupEncryptionPassphrase || 'TAJER-SOFT-KEY-2026'
+              )
+            : decodeURIComponent(escape(atob(parsed.data)));
+        parsed = JSON.parse(decoded);
       }
-    };
-    reader.readAsText(file);
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('Invalid JSON structure');
+      }
+      setCloudRestoreConfirm(null);
+      setJsonRestoreConfirm({
+        fileName: file.name,
+        rawJson: rawText,
+        exportedAt: String(parsed.backupAt || parsed.exportedAt || ''),
+        companyName: parsed.companyName ? String(parsed.companyName) : undefined,
+        itemsCount: Array.isArray(parsed.products) ? parsed.products.length : 0,
+        invoicesCount: Array.isArray(parsed.invoices) ? parsed.invoices.length : 0,
+        accountsCount: Array.isArray(parsed.accounts) ? parsed.accounts.length : 0,
+        vouchersCount: Array.isArray(parsed.vouchers) ? parsed.vouchers.length : 0,
+      });
+    } catch {
+      const msg = 'تعذر تحليل محتوى الملف — يرجى اختيار ملف .json صالح خاص بنظام تاجر سوفت.';
+      setStatusNotice({ ok: false, text: msg });
+      onNotify(msg);
+    }
   };
 
   const handleConfirmJsonRestore = () => {
@@ -544,14 +554,14 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
               اختر ملف .json محفوظاً على جهازك لمعاينة بياناته ثم تأكيد الاستعادة بأمان.
             </p>
           </div>
-          <label className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+          <label className="w-full min-h-[44px] py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
             <Upload className="w-4 h-4" />
             <span>استعادة من ملف JSON محفوظ</span>
             <input
               type="file"
               accept=".json,application/json"
-              onChange={handleSelectJsonFile}
-              className="hidden"
+              onChange={(e) => void handleSelectJsonFile(e)}
+              className="sr-only"
             />
           </label>
         </div>

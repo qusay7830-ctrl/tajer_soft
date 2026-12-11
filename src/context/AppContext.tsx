@@ -88,6 +88,10 @@ import {
   sendBackupViaTelegram,
 } from '../utils/settingsTools';
 import {
+  formatPermissionOrFileError,
+  triggerSafeFileDownload,
+} from '../utils/mediaPermissions';
+import {
   initialCurrencies,
   initialWarehouses,
   initialProducts,
@@ -3199,6 +3203,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return next;
     });
+    if (updates.logoUrl !== undefined) {
+      setCompanies((prev) =>
+        prev.map((c) =>
+          c.id === activeCompanyId
+            ? { ...c, logoUrl: updates.logoUrl, updatedAt: new Date().toISOString() }
+            : c
+        )
+      );
+    }
   };
 
   // Negative Stock Monitor Warning
@@ -8545,19 +8558,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             message: `تمت مشاركة وحفظ ملف النسخة الاحتياطية (${fileName}) بنجاح!`,
           };
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return {
+            ok: false,
+            message: 'تم إلغاء نافذة مشاركة النسخة الاحتياطية.',
+          };
+        }
         // Fallback to direct download below
       }
     }
 
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const dl = triggerSafeFileDownload(blob, fileName, 'application/json;charset=utf-8');
+    if (!dl.ok) {
+      return {
+        ok: false,
+        message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+      };
+    }
 
     return {
       ok: true,

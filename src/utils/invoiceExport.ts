@@ -1,5 +1,9 @@
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
+import {
+  formatPermissionOrFileError,
+  triggerSafeFileDownload,
+} from './mediaPermissions';
 
 const sanitizeFileName = (name: string): string => {
   const cleaned = String(name || 'tajer-invoice')
@@ -73,24 +77,27 @@ export async function downloadElementAsPng(
   try {
     const safeName = sanitizeFileName(fileNameBase);
     const { blob, dataUrl } = await captureElementAsPng(element, 2.5);
-    const objectUrl = URL.createObjectURL(blob);
-    try {
-      triggerDownloadUrl(objectUrl, `${safeName}.png`);
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-    }
-    if (!blob && dataUrl) {
-      triggerDownloadUrl(dataUrl, `${safeName}.png`);
+    const dl: { ok: boolean; errorMessage?: string } = blob
+      ? triggerSafeFileDownload(blob, `${safeName}.png`, 'image/png')
+      : (() => {
+          triggerDownloadUrl(dataUrl, `${safeName}.png`);
+          return { ok: true };
+        })();
+    if (!dl.ok) {
+      return {
+        ok: false,
+        message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+      };
     }
     return {
       ok: true,
       message: 'تم تحويل الفاتورة إلى ملف صورة (PNG) عالي الجودة بنجاح!',
       blob,
     };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      message: 'تعذر تحويل الفاتورة إلى صورة (PNG) حالياً، يرجى المحاولة مرة أخرى.',
+      message: formatPermissionOrFileError(err, 'media'),
     };
   }
 }
@@ -240,11 +247,12 @@ export async function downloadElementAsPdf(
   if (!res.ok || !res.blob) {
     return { ok: false, message: res.message };
   }
-  const objectUrl = URL.createObjectURL(res.blob);
-  try {
-    triggerDownloadUrl(objectUrl, res.fileName);
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  const dl = triggerSafeFileDownload(res.blob, res.fileName, 'application/pdf');
+  if (!dl.ok) {
+    return {
+      ok: false,
+      message: dl.errorMessage || formatPermissionOrFileError(null, 'files'),
+    };
   }
   return {
     ok: true,

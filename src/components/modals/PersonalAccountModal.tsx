@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { compressAvatarImageFile, isCloudAuthTrusted } from '../../firebase';
+import { compressImageFile, formatPermissionOrFileError } from '../../utils/mediaPermissions';
 
 type AccountModalTab = 'profile' | 'store' | 'security_sessions';
 
@@ -128,7 +129,7 @@ export const PersonalAccountModal: React.FC = () => {
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر قراءة الصورة المختارة.',
+        text: formatPermissionOrFileError(err, 'media'),
       });
     }
   };
@@ -156,15 +157,26 @@ export const PersonalAccountModal: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    try {
-      const { dataUrl } = await compressAvatarImageFile(file, 256);
-      setStoreLogoInput(dataUrl);
-    } catch (err) {
+    setFeedback(null);
+    const result = await compressImageFile(file, {
+      maxSide: 280,
+      quality: 0.82,
+      maxFileSizeMB: 8,
+      maxOutputKB: 48,
+      preserveAlpha: true,
+    });
+    if (!result.ok || !result.dataUrl) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر معالجة شعار المتجر.',
+        text: result.errorMessage || formatPermissionOrFileError(null, 'media'),
       });
+      return;
     }
+    setStoreLogoInput(result.dataUrl);
+    setFeedback({
+      type: 'success',
+      text: 'تم تجهيز وضغط الشعار — اضغط حفظ بيانات المنشأة لتثبيته في الفواتير.',
+    });
   };
 
   const handleSaveStoreData = (e: React.FormEvent) => {

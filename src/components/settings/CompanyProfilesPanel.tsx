@@ -10,10 +10,14 @@ import {
   ArchiveRestore,
   X,
   Building2,
+  ImagePlus,
+  Loader2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CompanyProfile } from '../../types';
 import { SettingsSectionId } from './SettingsToolPrimitives';
+import { compressImageFile, formatBytesArabic } from '../../utils/mediaPermissions';
 
 interface CompanyProfilesPanelProps {
   onNotify: (msg: string) => void;
@@ -47,11 +51,72 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
   const [address, setAddress] = useState('');
   const [vatNumber, setVatNumber] = useState('');
   const [commercialRegister, setCommercialRegister] = useState('');
+  const [createLogoUrl, setCreateLogoUrl] = useState('');
+  const [createLogoNote, setCreateLogoNote] = useState<string | null>(null);
+  const [createLogoError, setCreateLogoError] = useState<string | null>(null);
+  const [isCompressingCreateLogo, setIsCompressingCreateLogo] = useState(false);
   const [switchImmediately, setSwitchImmediately] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
 
   const [editingCompany, setEditingCompany] = useState<CompanyProfile | null>(null);
+  const [editLogoNote, setEditLogoNote] = useState<string | null>(null);
+  const [editLogoError, setEditLogoError] = useState<string | null>(null);
+  const [isCompressingEditLogo, setIsCompressingEditLogo] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleSelectCompanyLogo = async (
+    file: File | undefined,
+    mode: 'create' | 'edit'
+  ) => {
+    if (!file) return;
+    if (mode === 'create') {
+      setCreateLogoError(null);
+      setCreateLogoNote(null);
+      setIsCompressingCreateLogo(true);
+    } else {
+      setEditLogoError(null);
+      setEditLogoNote(null);
+      setIsCompressingEditLogo(true);
+    }
+
+    const res = await compressImageFile(file, {
+      maxSide: 280,
+      quality: 0.82,
+      maxFileSizeMB: 8,
+      maxOutputKB: 42,
+      preserveAlpha: true,
+    });
+
+    if (mode === 'create') {
+      setIsCompressingCreateLogo(false);
+      if (!res.ok || !res.dataUrl) {
+        const msg = res.errorMessage || 'تعذر قراءة أو ضغط شعار الشركة.';
+        setCreateLogoError(msg);
+        onNotify(msg);
+        return;
+      }
+      setCreateLogoUrl(res.dataUrl);
+      if (res.compressedBytes) {
+        setCreateLogoNote(
+          `تم ضغط الشعار (${formatBytesArabic(res.originalBytes)} ← ${formatBytesArabic(res.compressedBytes)})`
+        );
+      }
+    } else {
+      setIsCompressingEditLogo(false);
+      if (!res.ok || !res.dataUrl) {
+        const msg = res.errorMessage || 'تعذر قراءة أو ضغط شعار الشركة.';
+        setEditLogoError(msg);
+        onNotify(msg);
+        return;
+      }
+      setEditingCompany((prev) => (prev ? { ...prev, logoUrl: res.dataUrl } : prev));
+      if (res.compressedBytes) {
+        setEditLogoNote(
+          `تم ضغط الشعار (${formatBytesArabic(res.originalBytes)} ← ${formatBytesArabic(res.compressedBytes)})`
+        );
+      }
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +129,7 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
       address,
       vatNumber,
       commercialRegister,
+      logoUrl: createLogoUrl,
       switchImmediately,
     });
     setIsBusy(false);
@@ -74,6 +140,9 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
       setAddress('');
       setVatNumber('');
       setCommercialRegister('');
+      setCreateLogoUrl('');
+      setCreateLogoNote(null);
+      setCreateLogoError(null);
       setShowCreateForm(false);
     }
   };
@@ -129,8 +198,17 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
       {/* Active Company Isolation Banner */}
       <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/25 p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl app-accent-bg flex items-center justify-center shrink-0">
-            <Building2 className="w-5 h-5" />
+          <div className="w-11 h-11 rounded-xl app-accent-bg flex items-center justify-center shrink-0 overflow-hidden border border-emerald-300/60 dark:border-emerald-700/60">
+            {activeCompany.logoUrl ? (
+              <img
+                src={activeCompany.logoUrl}
+                alt={activeCompany.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover bg-white"
+              />
+            ) : (
+              <Building2 className="w-5 h-5" />
+            )}
           </div>
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -280,6 +358,80 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
             </div>
           </div>
 
+          {/* Create Company Logo Upload + Auto Compression */}
+          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                شعار الشركة / المنشأة (اختياري)
+              </span>
+              {createLogoNote && (
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {createLogoNote}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="w-16 h-16 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                {createLogoUrl ? (
+                  <img
+                    src={createLogoUrl}
+                    alt="معاينة شعار الشركة"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain p-1 bg-white"
+                  />
+                ) : (
+                  <Building2 className="w-6 h-6 text-slate-400" />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl app-accent-bg font-bold cursor-pointer">
+                  {isCompressingCreateLogo ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4" />
+                  )}
+                  <span>
+                    {isCompressingCreateLogo
+                      ? 'جارٍ الضغط...'
+                      : createLogoUrl
+                      ? 'تغيير الشعار'
+                      : 'اختيار شعار من الجهاز'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isCompressingCreateLogo}
+                    onChange={(e) => {
+                      void handleSelectCompanyLogo(e.target.files?.[0], 'create');
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+                {createLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateLogoUrl('');
+                      setCreateLogoNote(null);
+                      setCreateLogoError(null);
+                    }}
+                    className="min-h-[44px] inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>إزالة الشعار</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            {createLogoError && (
+              <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold flex items-start gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{createLogoError}</span>
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
             <label className="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
               <input
@@ -381,6 +533,81 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
               className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
             />
           </div>
+
+          {/* Edit Company Logo Section */}
+          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                شعار الشركة في التقارير والفواتير
+              </span>
+              {editLogoNote && (
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {editLogoNote}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="w-14 h-14 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden flex items-center justify-center shrink-0">
+                {editingCompany.logoUrl ? (
+                  <img
+                    src={editingCompany.logoUrl}
+                    alt={editingCompany.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain p-1 bg-white"
+                  />
+                ) : (
+                  <Building2 className="w-6 h-6 text-slate-400" />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl app-accent-bg font-bold cursor-pointer">
+                  {isCompressingEditLogo ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4" />
+                  )}
+                  <span>
+                    {isCompressingEditLogo
+                      ? 'جارٍ الضغط...'
+                      : editingCompany.logoUrl
+                      ? 'تغيير الشعار'
+                      : 'اختيار شعار'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isCompressingEditLogo}
+                    onChange={(e) => {
+                      void handleSelectCompanyLogo(e.target.files?.[0], 'edit');
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+                {editingCompany.logoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCompany({ ...editingCompany, logoUrl: '' });
+                      setEditLogoNote(null);
+                      setEditLogoError(null);
+                    }}
+                    className="min-h-[44px] inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>إزالة</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            {editLogoError && (
+              <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold flex items-start gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{editLogoError}</span>
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -415,22 +642,36 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
             >
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
-                        {comp.name}
-                      </h3>
-                      {isActive && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                          <CheckCircle2 className="w-3 h-3" />
-                          نشطة
-                        </span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                      {comp.logoUrl ? (
+                        <img
+                          src={comp.logoUrl}
+                          alt={comp.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain p-0.5 bg-white"
+                        />
+                      ) : (
+                        <Building2 className="w-5 h-5 text-slate-400" />
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {comp.activityType || 'تجارة عامة'} · العملة الافتراضية:{' '}
-                      <strong className="font-mono">{comp.defaultCurrency}</strong>
-                    </p>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                          {comp.name}
+                        </h3>
+                        {isActive && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                            <CheckCircle2 className="w-3 h-3" />
+                            نشطة
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {comp.activityType || 'تجارة عامة'} · العملة الافتراضية:{' '}
+                        <strong className="font-mono">{comp.defaultCurrency}</strong>
+                      </p>
+                    </div>
                   </div>
                   <span className="font-mono text-[10px] text-slate-400 shrink-0">
                     {comp.id === 'company-default' ? 'MAIN' : comp.id.slice(-6).toUpperCase()}
@@ -470,6 +711,8 @@ export const CompanyProfilesPanel: React.FC<CompanyProfilesPanelProps> = ({
                     type="button"
                     onClick={() => {
                       setEditingCompany(comp);
+                      setEditLogoNote(null);
+                      setEditLogoError(null);
                       setConfirmDeleteId(null);
                     }}
                     className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 cursor-pointer"

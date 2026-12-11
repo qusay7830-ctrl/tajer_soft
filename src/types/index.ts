@@ -58,6 +58,7 @@ export interface ProductItem {
   serialTrackingEnabled?: boolean; // تفعيل تتبع السيريال / الشاصيه (#24 الجدد)
   costMethod?: 'AVG' | 'FIFO' | 'LIFO'; // سياسة تقييم التكلفة (#30 الجدد)
   stockLayers?: ProductStockLayer[]; // طبقات الدفعات لحساب FIFO/LIFO (#30 الجدد)
+  imageUrl?: string; // صورة الصنف المضغوطة تلقائياً
 }
 
 export interface ProductStockLayer {

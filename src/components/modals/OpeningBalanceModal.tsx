@@ -12,6 +12,10 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import {
+  compressImageFile,
+  formatPermissionOrFileError,
+} from '../../utils/mediaPermissions';
 
 interface OpeningBalanceModalProps {
   isOpen: boolean;
@@ -57,15 +61,44 @@ export const OpeningBalanceModal: React.FC<OpeningBalanceModalProps> = ({
   if (!isOpen) return null;
 
   // File upload handler
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
+    e.target.value = '';
+    if (!file) return;
+    setFormError(null);
+    if (file.type.startsWith('image/')) {
+      const res = await compressImageFile(file, {
+        maxSide: 640,
+        quality: 0.78,
+        maxFileSizeMB: 8,
+        maxOutputKB: 65,
+      });
+      if (!res.ok || !res.dataUrl) {
+        setFormError(res.errorMessage || formatPermissionOrFileError(null, 'media'));
+        return;
+      }
       setAttachmentName(file.name);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAttachmentData(reader.result as string);
-      };
+      setAttachmentData(res.dataUrl);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setFormError('حجم المرفق يتجاوز 5 ميجابايت — يرجى اختيار ملف أصغر.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setFormError(formatPermissionOrFileError(reader.error, 'files'));
+    };
+    reader.onloadend = () => {
+      if (reader.result) {
+        setAttachmentName(file.name);
+        setAttachmentData(String(reader.result));
+      }
+    };
+    try {
       reader.readAsDataURL(file);
+    } catch (err) {
+      setFormError(formatPermissionOrFileError(err, 'files'));
     }
   };
 

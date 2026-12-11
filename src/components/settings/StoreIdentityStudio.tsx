@@ -24,6 +24,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { compressImageFile, formatBytesArabic } from '../../utils/mediaPermissions';
 
 export const DEFAULT_HOME_MENU_ORDER = [
   'warehouse',
@@ -138,41 +139,6 @@ const QUICK_FOOTER_TEMPLATES = [
   'نشكركم على ثقتكم — يرجى مراجعة الأصناف والمبالغ قبل المغادرة.',
 ];
 
-function compressLogoDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة'));
-    reader.onload = () => {
-      const rawUrl = String(reader.result || '');
-      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
-        resolve(rawUrl);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 320;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(rawUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const outputType = file.type === 'image/png' ? 'image/png' : 'image/webp';
-        resolve(canvas.toDataURL(outputType, 0.88));
-      };
-      img.onerror = () => resolve(rawUrl);
-      img.src = rawUrl;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 interface StoreIdentityStudioProps {
   standalone?: boolean;
   highlightedTool?: number | null;
@@ -248,29 +214,32 @@ export const StoreIdentityStudio: React.FC<StoreIdentityStudioProps> = ({
   const processLogoFile = async (file: File | undefined) => {
     if (!file) return;
     setLogoError(null);
-    if (!file.type.startsWith('image/')) {
-      setLogoError('يرجى اختيار ملف صورة صالح (PNG أو JPG أو SVG).');
+    const result = await compressImageFile(file, {
+      maxSide: 320,
+      quality: 0.84,
+      maxFileSizeMB: 8,
+      maxOutputKB: 48,
+      preserveAlpha: true,
+    });
+    if (!result.ok || !result.dataUrl) {
+      const errMsg = result.errorMessage || 'تعذر معالجة ملف الشعار المختار.';
+      setLogoError(errMsg);
+      notify(errMsg);
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setLogoError('حجم الصورة يتجاوز 5 ميجابايت — يرجى اختيار شعار أصغر.');
-      return;
-    }
-    try {
-      const optimizedUrl = await compressLogoDataUrl(file);
-      setLogoPreview(optimizedUrl);
-      updateStoreSettings({ logoUrl: optimizedUrl });
-      addAuditLog({
-        actionType: 'settings_change',
-        entityType: 'system',
-        entityRef: 'شعار المتجر',
-        description: 'رفع وتحديث الشعار الرسمي للمتجر',
-        severity: 'normal',
-      });
-      notify('تم رفع وتحديث شعار المتجر بنجاح!');
-    } catch {
-      setLogoError('تعذر معالجة ملف الشعار المختار.');
-    }
+    setLogoPreview(result.dataUrl);
+    updateStoreSettings({ logoUrl: result.dataUrl });
+    addAuditLog({
+      actionType: 'settings_change',
+      entityType: 'system',
+      entityRef: 'شعار المتجر',
+      description: 'رفع وتحديث الشعار الرسمي للمتجر',
+      severity: 'normal',
+    });
+    const ratioNote = result.compressedBytes
+      ? ` (تم ضغط الشعار من ${formatBytesArabic(result.originalBytes)} إلى ${formatBytesArabic(result.compressedBytes)})`
+      : '';
+    notify(`تم رفع وتحديث شعار المتجر بنجاح${ratioNote}!`);
   };
 
   const handleSaveIdentityDetails = (e: React.FormEvent) => {
@@ -538,26 +507,45 @@ export const StoreIdentityStudio: React.FC<StoreIdentityStudioProps> = ({
                       </div>
                     )}
 
-                    <label className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg app-accent-bg text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{logoPreview ? 'تغيير الشعار' : 'رفع شعار المتجر'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          void processLogoFile(e.target.files?.[0]);
-                          e.target.value = '';
-                        }}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                      <label className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl app-accent-bg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{logoPreview ? 'تغيير الشعار' : 'رفع شعار المتجر'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            void processLogoFile(e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                      {logoPreview && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLogoPreview('');
+                            setLogoError(null);
+                            updateSetting('logoUrl', '', 'تمت إزالة شعار المتجر.');
+                          }}
+                          className="min-h-[44px] inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>إزالة</span>
+                        </button>
+                      )}
+                    </div>
                     <span className="text-[10px] text-slate-400 mt-1.5">
-                      PNG · JPG · SVG (حد أقصى 5MB)
+                      PNG · JPG · WebP · SVG (ضغط تلقائي خفيف)
                     </span>
                     {logoError && (
-                      <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1.5">
+                      <div
+                        role="alert"
+                        className="mt-2 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-600 dark:text-rose-300 text-right leading-relaxed"
+                      >
                         {logoError}
-                      </span>
+                      </div>
                     )}
                   </div>
 

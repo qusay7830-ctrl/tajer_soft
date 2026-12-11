@@ -1179,31 +1179,47 @@ export const WarehouseView: React.FC = () => {
                       }`}
                     >
                       <td className="p-3.5">
-                        <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
-                          <span>{p.name}</span>
-                          <span
-                            className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
-                              abcTier === 'A'
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                                : abcTier === 'B'
-                                ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
-                                : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-                            }`}
-                            title="تصنيف الأهمية المالية ABC"
-                          >
-                            {abcTier}
-                          </span>
-                          <span
-                            className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"
-                            title="سياسة تقييم تكلفة الصنف"
-                          >
-                            {costPolicy}
-                          </span>
-                          {isStopped && (
-                            <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/70 px-1.5 py-0.5 rounded">
-                              موقوف عن البيع
-                            </span>
-                          )}
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                            {p.imageUrl ? (
+                              <img
+                                src={p.imageUrl}
+                                alt={p.name}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Package className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
+                              <span>{p.name}</span>
+                              <span
+                                className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                                  abcTier === 'A'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                    : abcTier === 'B'
+                                    ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                }`}
+                                title="تصنيف الأهمية المالية ABC"
+                              >
+                                {abcTier}
+                              </span>
+                              <span
+                                className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"
+                                title="سياسة تقييم تكلفة الصنف"
+                              >
+                                {costPolicy}
+                              </span>
+                              {isStopped && (
+                                <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/70 px-1.5 py-0.5 rounded">
+                                  موقوف عن البيع
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1 mt-1">
                           {p.zoneName && (

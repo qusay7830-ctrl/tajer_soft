@@ -10,9 +10,13 @@ import {
   ShieldCheck,
   Plus,
   Trash2,
+  ImagePlus,
+  Camera,
+  Loader2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ProductUnitOption } from '../../types';
+import { compressImageFile, formatBytesArabic } from '../../utils/mediaPermissions';
 
 const PRESET_CATEGORIES = [
   'مواد غذائية ومشروبات',
@@ -98,11 +102,18 @@ export const NewProductModal: React.FC = () => {
   const [batchNumber, setBatchNumber] = useState(() => `LOT-${new Date().getFullYear().toString().slice(-2)}-${Math.floor(100 + Math.random() * 900)}`);
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [imageUrl, setImageUrl] = useState<string>('');
+  const [imageCompressInfo, setImageCompressInfo] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
 
   useEffect(() => {
     if (modalState.newProduct) {
       setFormError(null);
+      setImageError(null);
+      setImageCompressInfo(null);
       if (editingProduct) {
+        setImageUrl(editingProduct.imageUrl || '');
         setName(editingProduct.name);
         setBarcode(editingProduct.barcode || generateBarcode(barcodePrefix));
         if (PRESET_CATEGORIES.includes(editingProduct.category)) {
@@ -181,6 +192,7 @@ export const NewProductModal: React.FC = () => {
         setEnableMultiUnit(false);
         setExtraUnits([]);
         setEnableExpiryTracking(false);
+        setImageUrl('');
       }
     }
   }, [modalState.newProduct, editingProduct, warehouses]);
@@ -211,7 +223,36 @@ export const NewProductModal: React.FC = () => {
     setEnableMultiUnit(false);
     setExtraUnits([]);
     setEnableExpiryTracking(false);
+    setImageUrl('');
+    setImageCompressInfo(null);
+    setImageError(null);
     setFormError(null);
+  };
+
+  const handleSelectProductImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImageError(null);
+    setImageCompressInfo(null);
+    setIsProcessingImage(true);
+    const result = await compressImageFile(file, {
+      maxSide: 280,
+      quality: 0.78,
+      maxFileSizeMB: 8,
+      maxOutputKB: 36,
+    });
+    setIsProcessingImage(false);
+    if (!result.ok || !result.dataUrl) {
+      setImageError(result.errorMessage || 'تعذر قراءة أو ضغط صورة الصنف.');
+      return;
+    }
+    setImageUrl(result.dataUrl);
+    if (result.compressedBytes) {
+      setImageCompressInfo(
+        `تم ضغط الصورة تلقائياً من ${formatBytesArabic(result.originalBytes)} إلى ${formatBytesArabic(result.compressedBytes)}`
+      );
+    }
   };
 
   const handleClose = () => {
@@ -336,6 +377,7 @@ export const NewProductModal: React.FC = () => {
       costMethod,
       serialTrackingEnabled,
       additionalBarcodes: additionalBarcodes.length > 0 ? additionalBarcodes : undefined,
+      imageUrl: imageUrl || undefined,
       warehouseId: warehouseId || warehouses[0]?.id || '',
       ...(enableExpiryTracking
         ? {
@@ -437,6 +479,102 @@ export const NewProductModal: React.FC = () => {
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold"
                 required
               />
+            </div>
+
+            {/* Product Image Upload + Instant Preview + Auto Compression */}
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+                    صورة الصنف / المنتج (اختياري)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    تُضغط تلقائياً بحجم فائق الخفة لسرعة التصفح والمزامنة على الجوال
+                  </span>
+                </div>
+                {imageCompressInfo && (
+                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
+                    {imageCompressInfo}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="w-20 h-20 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden flex items-center justify-center shrink-0">
+                  {imageUrl ? (
+                    <img
+                      src={imageUrl}
+                      alt={name || 'صورة الصنف'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImagePlus className="w-7 h-7 text-slate-300 dark:text-slate-600" />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                  <label className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-bold cursor-pointer transition-colors">
+                    {isProcessingImage ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <ImagePlus className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {isProcessingImage
+                        ? 'جارٍ ضغط الصورة...'
+                        : imageUrl
+                        ? 'تغيير الصورة'
+                        : 'اختيار صورة من المعرض'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isProcessingImage}
+                      onChange={handleSelectProductImage}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  <label className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors">
+                    <Camera className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                    <span>التقاط بالكاميرا</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={isProcessingImage}
+                      onChange={handleSelectProductImage}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImageUrl('');
+                        setImageCompressInfo(null);
+                        setImageError(null);
+                      }}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>إزالة الصورة</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {imageError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-700 dark:text-rose-300 flex items-start gap-2 leading-relaxed"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{imageError}</span>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

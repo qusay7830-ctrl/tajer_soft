@@ -32,6 +32,12 @@ import { StaffRoleKey, UserPermissionRole } from '../../types';
 import { SupportTeamPanel } from '../settings/SupportTeamPanel';
 import { SystemGuidePanel } from '../settings/SystemGuidePanel';
 import { InternalSettingsSection } from '../../utils/useSystemNavigation';
+import {
+  compressImageFile,
+  formatPermissionOrFileError,
+  readTextFileSafely,
+  triggerSafeFileDownload,
+} from '../../utils/mediaPermissions';
 
 interface GeneralSettingsModalProps {
   isOpen: boolean;
@@ -65,6 +71,7 @@ export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
     isSyncing,
     setActiveTab: setMainActiveTab,
     setSettingsInitialSection,
+    getBackupFileName,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<
@@ -146,15 +153,23 @@ export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
     setTimeout(() => setToastMessage(null), 2600);
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLogoPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    const res = await compressImageFile(file, {
+      maxSide: 320,
+      quality: 0.84,
+      maxFileSizeMB: 8,
+      maxOutputKB: 48,
+      preserveAlpha: true,
+    });
+    if (!res.ok || !res.dataUrl) {
+      showToast(res.errorMessage || formatPermissionOrFileError(null, 'media'));
+      return;
     }
+    setLogoPreview(res.dataUrl);
+    showToast('تم رفع وضغط الشعار بنجاح — اضغط حفظ الإعدادات لتثبيته.');
   };
 
   const handleToggleRolePermission = (
@@ -175,37 +190,39 @@ export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
       return;
     }
     const jsonStr = exportDatabaseJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `tajer-soft-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const fileName = getBackupFileName('json');
+    const dl = triggerSafeFileDownload(jsonStr, fileName, 'application/json;charset=utf-8');
+    if (!dl.ok) {
+      showToast(dl.errorMessage || formatPermissionOrFileError(null, 'files'));
+      return;
+    }
     updateStoreSettings({ lastBackupDate: new Date().toLocaleString('ar-YE') });
-    showToast('تم حفظ ملف النسخة الاحتياطية في جهازك بنجاح!');
+    showToast(`تم حفظ ملف النسخة الاحتياطية (${fileName}) في جهازك بنجاح!`);
   };
 
-  const handleImportJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!currentRolePermissions.isAdmin) {
       showToast('استعادة قاعدة البيانات متاحة لمدير النظام فقط.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = String(reader.result || '');
-      const ok = importDatabaseJson(text);
-      if (ok) {
-        runIntegrityCheck();
-        showToast('تمت استعادة كافة الجداول من النسخة الاحتياطية بنجاح!');
-      } else {
-        showToast('تعذر قراءة الملف — يرجى اختيار ملف .json صحيح خاص بالنظام.');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    const readRes = await readTextFileSafely(file, {
+      allowedExtensions: ['.json'],
+      maxSizeMB: 25,
+    });
+    if (!readRes.ok || typeof readRes.text !== 'string') {
+      showToast(readRes.errorMessage || formatPermissionOrFileError(null, 'files'));
+      return;
+    }
+    const ok = importDatabaseJson(readRes.text);
+    if (ok) {
+      runIntegrityCheck();
+      showToast('تمت استعادة كافة الجداول من النسخة الاحتياطية بنجاح!');
+    } else {
+      showToast('تعذر قراءة الملف — يرجى اختيار ملف .json صحيح خاص بالنظام.');
+    }
   };
 
   const handleRoleSwitchClick = (target: StaffRoleKey) => {
@@ -448,14 +465,14 @@ export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
                     </div>
                   )}
 
-                  <label className="mt-2 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 rounded-lg cursor-pointer hover:bg-indigo-100 transition-colors flex items-center gap-1">
+                  <label className="mt-2 min-h-[40px] px-3 py-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 rounded-lg cursor-pointer hover:bg-indigo-100 transition-colors flex items-center gap-1">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{logoPreview ? 'تغيير الشعار' : 'رفع الشعار أعلى الفواتير'}</span>
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={handleLogoUpload}
-                      className="hidden"
+                      onChange={(e) => void handleLogoUpload(e)}
+                      className="sr-only"
                     />
                   </label>
                   <span className="text-[10px] text-slate-400 mt-1">PNG أو JPG (موصى: 200x200)</span>
@@ -917,14 +934,14 @@ export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
                       <span>تنزيل نسخة (.json)</span>
                     </button>
 
-                    <label className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold cursor-pointer">
+                    <label className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold cursor-pointer">
                       <Upload className="w-4 h-4" />
                       <span>استعادة من ملف</span>
                       <input
                         type="file"
                         accept=".json,application/json"
-                        onChange={handleImportJsonFile}
-                        className="hidden"
+                        onChange={(e) => void handleImportJsonFile(e)}
+                        className="sr-only"
                       />
                     </label>
                   </div>

@@ -12,6 +12,7 @@ import {
   ExternalLink,
   ChevronDown,
   FileText,
+  AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -220,7 +221,10 @@ export const DocumentViewButton: React.FC<DocumentViewButtonProps> = ({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activePayload, setActivePayload] = useState<PdfSharePayload | null>(null);
   const [pdfActionLoading, setPdfActionLoading] = useState<'chooser' | 'open_viewer' | 'download' | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
 
   const visibleSheetRef = useRef<HTMLDivElement>(null);
   const offscreenSheetRef = useRef<HTMLDivElement>(null);
@@ -293,7 +297,10 @@ export const DocumentViewButton: React.FC<DocumentViewButtonProps> = ({
     const targetEl = useVisibleSheet ? visibleSheetRef.current : offscreenSheetRef.current || visibleSheetRef.current;
     if (!targetEl) {
       setPdfActionLoading(null);
-      setStatusNotice('تعذر تجهيز ورقة PDF، استخدم معاينة الطباعة المباشرة.');
+      setStatusNotice({
+        tone: 'warn',
+        text: 'تعذر تجهيز ورقة PDF، استخدم معاينة الطباعة المباشرة.',
+      });
       return;
     }
 
@@ -304,7 +311,7 @@ export const DocumentViewButton: React.FC<DocumentViewButtonProps> = ({
 
     if (!generated.ok || !generated.file) {
       setPdfActionLoading(null);
-      setStatusNotice(generated.message);
+      setStatusNotice({ tone: 'warn', text: generated.message });
       return;
     }
 
@@ -320,8 +327,11 @@ export const DocumentViewButton: React.FC<DocumentViewButtonProps> = ({
 
     const res = await openOrSharePdfFile(generated.file, current.title, summaryText, mode);
     setPdfActionLoading(null);
-    setStatusNotice(res.message);
-    setTimeout(() => setStatusNotice(null), 5000);
+    setStatusNotice({
+      tone: res.status === 'permission_denied' || res.status === 'cancelled' ? 'warn' : 'ok',
+      text: res.message,
+    });
+    setTimeout(() => setStatusNotice(null), 6500);
   };
 
   const buttonClasses =
@@ -390,9 +400,19 @@ export const DocumentViewButton: React.FC<DocumentViewButtonProps> = ({
             </div>
 
             {statusNotice && (
-              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                <span>{statusNotice}</span>
+              <div
+                className={`p-2 rounded-xl border text-[11px] font-bold flex items-start gap-1.5 leading-relaxed ${
+                  statusNotice.tone === 'ok'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                }`}
+              >
+                {statusNotice.tone === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                )}
+                <span>{statusNotice.text}</span>
               </div>
             )}
 
@@ -617,9 +637,19 @@ export const DocumentViewButton: React.FC<DocumentViewButtonProps> = ({
             </div>
 
             {statusNotice && (
-              <div className="mx-4 mt-3 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-2 print:hidden">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{statusNotice}</span>
+              <div
+                className={`mx-4 mt-3 p-2.5 rounded-xl border text-xs font-bold flex items-start gap-2 print:hidden leading-relaxed ${
+                  statusNotice.tone === 'ok'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                }`}
+              >
+                {statusNotice.tone === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                )}
+                <span>{statusNotice.text}</span>
               </div>
             )}
 
