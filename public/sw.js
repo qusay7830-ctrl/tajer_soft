@@ -73,7 +73,9 @@ function isFontAsset(url) {
 function shouldBypassCache(request, url) {
   if (request.method !== 'GET') return true;
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
-  if (url.pathname.startsWith('/api/')) return true;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/')) {
+    return true;
+  }
   if (NETWORK_ONLY_HOST_PATTERNS.some((host) => url.hostname.includes(host))) {
     return true;
   }

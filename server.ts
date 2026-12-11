@@ -385,14 +385,25 @@ async function bootstrap() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.get('/.well-known/assetlinks.json', (_req, res, next) => {
+      const assetLinksPath = path.join(distDir, '.well-known', 'assetlinks.json');
+      if (fs.existsSync(assetLinksPath)) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        return res.sendFile(assetLinksPath);
+      }
+      return next();
+    });
+    app.use(express.static(distDir, { dotfiles: 'allow' }));
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/.well-known/')) {
+        return res.status(404).type('application/json').send('[]');
+      }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
-      } else {
-        res.status(404).send('Build output not found.');
+        return res.sendFile(indexFile);
       }
+      return res.status(404).send('Build output not found.');
     });
   }
 

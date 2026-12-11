@@ -118,7 +118,7 @@ export const FooterNav: React.FC = () => {
               label: 'إعدادات النظام',
               tab: 'settings',
               treeNodeId: 'setup:general',
-              subConfig: { settingsSection: 'identity' },
+              subConfig: { settingsSection: 'hub' },
             })
           }
           className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition-colors cursor-pointer ${
