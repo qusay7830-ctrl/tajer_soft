@@ -80,6 +80,7 @@ import {
   CostCenterRecord,
   LinkedGoogleAccount,
   BranchRecord,
+  CompanyProfile,
 } from '../types';
 import {
   xorCipherEncrypt,
@@ -483,9 +484,24 @@ interface AppContextType {
       sellRate?: number;
     }>
   ) => void;
+  restoreDefaultCurrencies: () => { ok: boolean; message: string };
   addCurrency: (currency: Currency) => { ok: boolean; message: string };
   updateCurrency: (currency: Currency) => { ok: boolean; message: string };
   deleteCurrency: (code: CurrencyCode) => { ok: boolean; message: string };
+
+  // Multi-Company Profiles & Data Isolation
+  companies: CompanyProfile[];
+  activeCompanyId: string;
+  activeCompany: CompanyProfile;
+  createCompanyProfile: (
+    data: Omit<CompanyProfile, 'id' | 'createdAt' | 'updatedAt' | 'userId'> & {
+      switchImmediately?: boolean;
+    }
+  ) => Promise<{ ok: boolean; company?: CompanyProfile; message: string }>;
+  updateCompanyProfile: (company: CompanyProfile) => void;
+  switchCompanyProfile: (companyId: string) => Promise<{ ok: boolean; message: string }>;
+  deleteCompanyProfile: (companyId: string) => { ok: boolean; message: string };
+  getBackupFileName: (ext?: string) => string;
   globalSearchInitialQuery: string;
   setGlobalSearchInitialQuery: (q: string) => void;
 
@@ -1624,6 +1640,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  // Multi-Company Profiles & Isolation
+  const [companies, setCompanies] = useState<CompanyProfile[]>(() => {
+    try {
+      const saved = localStorage.getItem('tajer_companies_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    const nowIso = new Date().toISOString();
+    return [
+      {
+        id: 'company-default',
+        name: defaultStoreSettings.storeName || 'تاجر سوفت',
+        activityType: 'تجارة عامة وتوريدات',
+        defaultCurrency: defaultStoreSettings.defaultCurrency || 'YER',
+        vatNumber: defaultStoreSettings.vatNumber || '',
+        commercialRegister: defaultStoreSettings.crNumber || '',
+        phone: defaultStoreSettings.phone || '',
+        address: defaultStoreSettings.address || '',
+        logoUrl: defaultStoreSettings.logoUrl || '',
+        userId: 'local',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ];
+  });
+
+  const [activeCompanyId, setActiveCompanyId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('tajer_active_company_id_v1') || 'company-default';
+    } catch {
+      return 'company-default';
+    }
+  });
+
+  const activeCompany: CompanyProfile = useMemo(() => {
+    return (
+      companies.find((c) => c.id === activeCompanyId) ||
+      companies[0] || {
+        id: 'company-default',
+        name: storeSettings.storeName || 'تاجر سوفت',
+        activityType: 'تجارة عامة',
+        defaultCurrency: storeSettings.defaultCurrency || 'YER',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+    );
+  }, [companies, activeCompanyId, storeSettings.storeName, storeSettings.defaultCurrency]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('tajer_companies_v1', JSON.stringify(companies));
+    } catch {
+      // ignore
+    }
+  }, [companies]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('tajer_active_company_id_v1', activeCompanyId);
+    } catch {
+      // ignore
+    }
+  }, [activeCompanyId]);
+
   // Archives, Drafts & Error Logs (Tools #22, #47, #65, #99)
   const [archivedProducts, setArchivedProducts] = useState<ProductItem[]>(() => {
     try {
@@ -2044,10 +2128,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const writeCloudRevisionForUid = (uid: string, rev: number) => {
+  const getCompanyRevisionKey = (uid: string, compId?: string) => {
+    const cleanComp = (compId || '').trim();
+    if (!cleanComp || cleanComp === 'company-default') return uid;
+    return `${uid}__${cleanComp}`;
+  };
+
+  const writeCloudRevisionForUid = (uid: string, rev: number, compId?: string) => {
     try {
       const map = readCloudRevisionMap();
-      map[uid] = rev;
+      map[getCompanyRevisionKey(uid, compId)] = rev;
       localStorage.setItem(`${STORAGE_KEY}_cloud_rev_by_uid`, JSON.stringify(map));
     } catch {
       // ignore
@@ -2198,12 +2288,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       localStorage.setItem(`${STORAGE_KEY}_cloud_rev`, String(lastCloudRevision));
       if (firebaseUser?.uid) {
-        writeCloudRevisionForUid(firebaseUser.uid, lastCloudRevision);
+        writeCloudRevisionForUid(firebaseUser.uid, lastCloudRevision, activeCompanyId);
       }
     } catch {
       // ignore
     }
-  }, [lastCloudRevision, firebaseUser?.uid]);
+  }, [lastCloudRevision, firebaseUser?.uid, activeCompanyId]);
 
   const mergeById = <T extends { id: string }>(localArr: T[], remoteArr: T[]): T[] => {
     const map = new Map<string, T>();
@@ -2219,6 +2309,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const latestSyncRef = useRef({
+    activeCompanyId,
     products,
     warehouses,
     branches,
@@ -2249,6 +2340,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   latestSyncRef.current = {
+    activeCompanyId,
     products,
     warehouses,
     branches,
@@ -2432,10 +2524,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
           const verifiedSub = await verifyAndSyncMerchantSubscription(user.uid);
           if (cancelled) return;
+          const curCompId = latestSyncRef.current.activeCompanyId;
           const [remoteSnap, counts, manualBackupRes] = await Promise.all([
-            fetchWorkspaceSnapshotFromCloud(user.uid),
+            fetchWorkspaceSnapshotFromCloud(user.uid, curCompId),
             fetchWorkspaceCountsFromCloud(user.uid),
-            fetchManualCloudBackup(user.uid, false).catch(() => ({ ok: false, data: null })),
+            fetchManualCloudBackup(user.uid, false, curCompId).catch(() => ({ ok: false, data: null })),
           ]);
           if (cancelled) return;
           setCloudCounts(counts);
@@ -2450,7 +2543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
 
           const cur = latestSyncRef.current;
-          const uidRev = readCloudRevisionMap()[user.uid] ?? 0;
+          const uidRev = readCloudRevisionMap()[getCompanyRevisionKey(user.uid, cur.activeCompanyId)] ?? 0;
           setLastCloudRevision(uidRev);
           // Ensure current device heartbeat is registered on active subscription
           if (verifiedSub.status === 'active' || verifiedSub.status === 'trial') {
@@ -2523,7 +2616,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 }));
               }
               setLastCloudRevision(remoteSnap.revision);
-              writeCloudRevisionForUid(user.uid, remoteSnap.revision);
+              writeCloudRevisionForUid(user.uid, remoteSnap.revision, cur.activeCompanyId);
             } finally {
               setTimeout(() => {
                 isApplyingRemoteSyncRef.current = false;
@@ -2604,9 +2697,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const verifiedSub = await verifyAndSyncMerchantSubscription(user.uid);
         const subAllowsRemote = verifiedSub.status === 'active' || verifiedSub.status === 'trial';
+        const curCompId = latestSyncRef.current.activeCompanyId;
         const [remoteSnap, manualBackupRes] = await Promise.all([
-          fetchWorkspaceSnapshotFromCloud(user.uid),
-          fetchManualCloudBackup(user.uid, false).catch(() => ({ ok: false, data: null })),
+          fetchWorkspaceSnapshotFromCloud(user.uid, curCompId),
+          fetchManualCloudBackup(user.uid, false, curCompId).catch(() => ({ ok: false, data: null })),
         ]);
         if (manualBackupRes.ok && manualBackupRes.data) {
           setCloudBackupInfo(manualBackupRes.data);
@@ -2619,7 +2713,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         const cur = latestSyncRef.current;
-        const uidRev = readCloudRevisionMap()[user.uid] ?? 0;
+        const uidRev = readCloudRevisionMap()[getCompanyRevisionKey(user.uid, cur.activeCompanyId)] ?? 0;
 
         if (subAllowsRemote) {
           const devBranch =
@@ -2690,7 +2784,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               }));
             }
             setLastCloudRevision(remoteSnap.revision);
-            writeCloudRevisionForUid(user.uid, remoteSnap.revision);
+            writeCloudRevisionForUid(user.uid, remoteSnap.revision, cur.activeCompanyId);
           } finally {
             setTimeout(() => {
               isApplyingRemoteSyncRef.current = false;
@@ -2715,10 +2809,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               sourceDeviceName: cur.lanConfig.deviceName,
               revision: nextRev,
               snapshot: buildCompactWorkspaceSnapshot(),
+              companyId: cur.activeCompanyId,
             }),
           ]);
           setLastCloudRevision(nextRev);
-          writeCloudRevisionForUid(user.uid, nextRev);
+          writeCloudRevisionForUid(user.uid, nextRev, cur.activeCompanyId);
           setPendingCloudSync(false);
           upsertLinkedGoogleAccount(user, { lastSyncedAt: new Date().toISOString() });
           setLastSynced('الآن');
@@ -2958,7 +3053,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       invoicesCount: invoices.length,
       accountsCount: accounts.length,
       vouchersCount: vouchers.length,
-      snapshot,
+      snapshot: {
+        ...snapshot,
+        companyId: activeCompanyId,
+        companyName: activeCompany.name,
+        userId: activeUser.uid,
+      },
+      companyId: activeCompanyId,
     });
 
     if (!res.ok) {
@@ -3026,7 +3127,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         message: 'يرجى تسجيل الدخول بحساب Google أو Facebook أولاً للاطلاع على النسخة السحابية.',
       };
     }
-    const res = await fetchManualCloudBackup(activeUser.uid, false);
+    const res = await fetchManualCloudBackup(activeUser.uid, false, activeCompanyId);
     if (res.ok && res.data) {
       setCloudBackupInfo(res.data);
       upsertLinkedGoogleAccount(activeUser, {
@@ -3046,7 +3147,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    const res = await fetchManualCloudBackup(activeUser.uid, true);
+    const res = await fetchManualCloudBackup(activeUser.uid, true, activeCompanyId);
     if (!res.ok) {
       return { ok: false, message: res.message || 'تعذر قراءة النسخة السحابية.' };
     }
@@ -3347,6 +3448,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem(`${STORAGE_KEY}_lan_config`, JSON.stringify(lanConfig));
       localStorage.setItem(`${STORAGE_KEY}_network_devices`, JSON.stringify(networkDevices));
       localStorage.setItem(`${STORAGE_KEY}_subscription`, JSON.stringify(subscription));
+
+      // Isolated per-company local workspace snapshot
+      const companySnapshotPayload = {
+        companyId: activeCompanyId,
+        savedAt: new Date().toISOString(),
+        storeSettings,
+        products,
+        warehouses,
+        branches,
+        activeBranchId,
+        invoices,
+        vouchers,
+        accounts,
+        transfers,
+        journalEntries,
+        currencies,
+        quotes,
+        supplierQuotes,
+        installments,
+        coupons,
+        batches,
+        cashDrawers,
+        cashAccountTransfers,
+        dailyClosures,
+        auditLogs,
+        openingBalances,
+        stockAdjustmentVouchers,
+        debitCreditNotes,
+        costCenters,
+        systemUsers,
+      };
+      localStorage.setItem(`tajer_company_ws_${activeCompanyId}`, JSON.stringify(companySnapshotPayload));
     } catch (e) {
       console.warn('Failed to persist to localStorage', e);
     }
@@ -3455,6 +3588,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lanConfig,
     networkDevices,
     subscription,
+    activeCompanyId,
   ]);
 
   // Background 24h auto-backup & Weekly Database Vacuum (#41, #44)
@@ -3641,6 +3775,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .join(' | ')}`,
       severity: 'normal',
     });
+  };
+
+  const restoreDefaultCurrencies = (): { ok: boolean; message: string } => {
+    setCurrencies((prev) => {
+      const customExtras = prev.filter(
+        (existing) => !initialCurrencies.some((def) => def.code === existing.code)
+      );
+      return [...initialCurrencies, ...customExtras];
+    });
+    const fallbackCode = (storeSettings.defaultCurrency || 'YER') as CurrencyCode;
+    setSelectedCurrency(fallbackCode);
+    addAuditLog({
+      actionType: 'currency_rate_update',
+      entityType: 'currency',
+      entityRef: 'YER / SAR / USD',
+      description: 'استعادة العملات الأساسية الافتراضية وأسعار الصرف المرجعية ومزامنة العرض',
+      severity: 'normal',
+    });
+    return {
+      ok: true,
+      message: 'تمت استعادة العملات الافتراضية (YER / SAR / USD) ومزامنة أسعار الصرف بنجاح.',
+    };
   };
 
   const addCurrency = (currency: Currency): { ok: boolean; message: string } => {
@@ -8200,11 +8356,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return record;
   };
 
+  const getBackupFileName = useCallback(
+    (ext = 'json'): string => {
+      const rawName = (activeCompany?.name || storeSettings.storeName || 'tajer-soft').trim();
+      const safeSlug = rawName
+        .replace(/[^\u0600-\u06FFa-zA-Z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'tajer-soft';
+      const dateStamp = new Date().toISOString().split('T')[0];
+      return `tajer-soft-${safeSlug}-${dateStamp}.${ext}`;
+    },
+    [activeCompany?.name, storeSettings.storeName]
+  );
+
   const exportDatabaseJson = (): string => {
     const payload = {
       version: '2.0',
       exportedAt: new Date().toISOString(),
       appName: 'تاجر سوفت',
+      companyId: activeCompanyId,
+      companyName: activeCompany?.name || storeSettings.storeName || 'تاجر سوفت',
+      userId: firebaseUser?.uid || 'local',
       storeSettings,
       products,
       warehouses,
@@ -8345,7 +8517,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const jsonStr = exportDatabaseJson();
     const dateStamp = new Date().toISOString().split('T')[0];
-    const fileName = `tajer-soft-backup-${dateStamp}.json`;
+    const fileName = getBackupFileName('json');
     const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
     const nowFormatted = new Date().toLocaleString('ar-YE');
 
@@ -9044,6 +9216,440 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTransfers([]);
     setEditingInvoice(null);
     setEditingVoucher(null);
+  };
+
+  // Multi-Company Profiles Management & Complete Data Isolation
+  const switchCompanyProfile = async (
+    targetCompanyId: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    const targetCompany = companies.find((c) => c.id === targetCompanyId);
+    if (!targetCompany) {
+      return { ok: false, message: 'الشركة المطلوبة غير موجودة.' };
+    }
+    if (targetCompany.id === activeCompanyId) {
+      return { ok: true, message: `الشركة (${targetCompany.name}) نشطة بالفعل.` };
+    }
+
+    // 1. Flush current company workspace snapshot safely
+    try {
+      const currentSnapshot = {
+        companyId: activeCompanyId,
+        savedAt: new Date().toISOString(),
+        storeSettings,
+        products,
+        warehouses,
+        branches,
+        activeBranchId,
+        invoices,
+        vouchers,
+        accounts,
+        transfers,
+        journalEntries,
+        currencies,
+        quotes,
+        supplierQuotes,
+        installments,
+        coupons,
+        batches,
+        cashDrawers,
+        cashAccountTransfers,
+        dailyClosures,
+        auditLogs,
+        openingBalances,
+        stockAdjustmentVouchers,
+        debitCreditNotes,
+        costCenters,
+        systemUsers,
+      };
+      localStorage.setItem(
+        `tajer_company_ws_${activeCompanyId}`,
+        JSON.stringify(currentSnapshot)
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+
+    isApplyingRemoteSyncRef.current = true;
+    try {
+      let loadedSnap: Record<string, unknown> | null = null;
+      try {
+        const rawLocal = localStorage.getItem(`tajer_company_ws_${targetCompany.id}`);
+        if (rawLocal) loadedSnap = JSON.parse(rawLocal) as Record<string, unknown>;
+      } catch {
+        loadedSnap = null;
+      }
+
+      if (!loadedSnap && isCloudAuthTrusted(firebaseUser) && firebaseUser && isOnline) {
+        const remote = await fetchWorkspaceSnapshotFromCloud(firebaseUser.uid, targetCompany.id);
+        if (remote && remote.snapshot) {
+          loadedSnap = remote.snapshot;
+        }
+      }
+
+      if (loadedSnap) {
+        setProducts(Array.isArray(loadedSnap.products) ? (loadedSnap.products as ProductItem[]) : []);
+        setWarehouses(Array.isArray(loadedSnap.warehouses) ? (loadedSnap.warehouses as Warehouse[]) : []);
+        setBranches(
+          Array.isArray(loadedSnap.branches) && loadedSnap.branches.length > 0
+            ? (loadedSnap.branches as BranchRecord[])
+            : defaultBranchesSeed()
+        );
+        setActiveBranchId(
+          typeof loadedSnap.activeBranchId === 'string' && loadedSnap.activeBranchId
+            ? loadedSnap.activeBranchId
+            : 'branch-1'
+        );
+        setInvoices(Array.isArray(loadedSnap.invoices) ? (loadedSnap.invoices as Invoice[]) : []);
+        setVouchers(Array.isArray(loadedSnap.vouchers) ? (loadedSnap.vouchers as Voucher[]) : []);
+        setAccounts(Array.isArray(loadedSnap.accounts) ? (loadedSnap.accounts as AccountParty[]) : []);
+        setTransfers(Array.isArray(loadedSnap.transfers) ? (loadedSnap.transfers as StockTransfer[]) : []);
+        setJournalEntries(Array.isArray(loadedSnap.journalEntries) ? (loadedSnap.journalEntries as JournalEntry[]) : []);
+        setCurrencies(
+          Array.isArray(loadedSnap.currencies) && loadedSnap.currencies.length > 0
+            ? (loadedSnap.currencies as Currency[])
+            : initialCurrencies
+        );
+        setQuotes(Array.isArray(loadedSnap.quotes) ? (loadedSnap.quotes as CommercialQuote[]) : []);
+        setSupplierQuotes(Array.isArray(loadedSnap.supplierQuotes) ? (loadedSnap.supplierQuotes as SupplierQuote[]) : []);
+        setInstallments(Array.isArray(loadedSnap.installments) ? (loadedSnap.installments as InstallmentRecord[]) : []);
+        setCoupons(Array.isArray(loadedSnap.coupons) ? (loadedSnap.coupons as PromoCoupon[]) : []);
+        setBatches(Array.isArray(loadedSnap.batches) ? (loadedSnap.batches as ProductBatchInfo[]) : []);
+        setCashDrawers(Array.isArray(loadedSnap.cashDrawers) ? (loadedSnap.cashDrawers as CashDrawer[]) : []);
+        setCashAccountTransfers(
+          Array.isArray(loadedSnap.cashAccountTransfers)
+            ? (loadedSnap.cashAccountTransfers as CashAccountTransferRecord[])
+            : []
+        );
+        setDailyClosures(Array.isArray(loadedSnap.dailyClosures) ? (loadedSnap.dailyClosures as DailyClosureRecord[]) : []);
+        setAuditLogs(Array.isArray(loadedSnap.auditLogs) ? (loadedSnap.auditLogs as AuditLogEntry[]) : []);
+        setOpeningBalances(Array.isArray(loadedSnap.openingBalances) ? (loadedSnap.openingBalances as OpeningBalanceRecord[]) : []);
+        setStockAdjustmentVouchers(
+          Array.isArray(loadedSnap.stockAdjustmentVouchers)
+            ? (loadedSnap.stockAdjustmentVouchers as StockAdjustmentVoucher[])
+            : []
+        );
+        setDebitCreditNotes(
+          Array.isArray(loadedSnap.debitCreditNotes)
+            ? (loadedSnap.debitCreditNotes as DebitCreditNoteRecord[])
+            : []
+        );
+        setCostCenters(Array.isArray(loadedSnap.costCenters) ? (loadedSnap.costCenters as CostCenterRecord[]) : []);
+        setSystemUsers(Array.isArray(loadedSnap.systemUsers) ? (loadedSnap.systemUsers as SystemUserAccount[]) : []);
+        const nextSettings: StoreSettings = {
+          ...defaultStoreSettings,
+          ...((loadedSnap.storeSettings && typeof loadedSnap.storeSettings === 'object'
+            ? loadedSnap.storeSettings
+            : {}) as Partial<StoreSettings>),
+          storeName: targetCompany.name,
+          phone: targetCompany.phone ?? '',
+          address: targetCompany.address ?? '',
+          vatNumber: targetCompany.vatNumber ?? '',
+          crNumber: targetCompany.commercialRegister ?? '',
+          logoUrl: targetCompany.logoUrl ?? '',
+          defaultCurrency: targetCompany.defaultCurrency || 'YER',
+        };
+        setStoreSettings(nextSettings);
+        localStorage.setItem(`${STORAGE_KEY}_store_settings`, JSON.stringify(nextSettings));
+      } else {
+        // Fresh isolated workspace for this new company profile
+        const nowIso = new Date().toISOString();
+        const seededWarehouse: Warehouse = {
+          id: `wh-${targetCompany.id}-1`,
+          name: 'المخزن الرئيسي',
+          location: targetCompany.address || 'الفرع الرئيسي',
+          isReadyGoods: true,
+          itemCount: 0,
+          totalValue: 0,
+          branchId: 'branch-1',
+        };
+        const seededDrawer: CashDrawer = {
+          id: `drw-${targetCompany.id}-1`,
+          name: 'الصندوق الرئيسي',
+          location: targetCompany.name,
+          currencySymbol:
+            targetCompany.defaultCurrency === 'SAR'
+              ? 'ر.س'
+              : targetCompany.defaultCurrency === 'USD'
+              ? '$'
+              : 'ر.ي',
+          openingBalance: 0,
+          currentBalance: 0,
+          assignedRole: 'cashier',
+          status: 'open',
+          branchId: 'branch-1',
+        };
+        const seededBranches = defaultBranchesSeed().map((b, idx) =>
+          idx === 0
+            ? {
+                ...b,
+                defaultWarehouseId: seededWarehouse.id,
+                defaultCashDrawerId: seededDrawer.id,
+                updatedAt: nowIso,
+              }
+            : b
+        );
+        setProducts([]);
+        setWarehouses([seededWarehouse]);
+        setBranches(seededBranches);
+        setActiveBranchId('branch-1');
+        setInvoices([]);
+        setVouchers([]);
+        setAccounts([]);
+        setTransfers([]);
+        setJournalEntries([]);
+        setCurrencies(initialCurrencies);
+        setQuotes([]);
+        setSupplierQuotes([]);
+        setInstallments([]);
+        setCoupons([]);
+        setBatches([]);
+        setCashDrawers([seededDrawer]);
+        setCashAccountTransfers([]);
+        setDailyClosures([]);
+        setAuditLogs([]);
+        setOpeningBalances([]);
+        setStockAdjustmentVouchers([]);
+        setDebitCreditNotes([]);
+        setCostCenters([]);
+        setSystemUsers([]);
+        const cleanSettings: StoreSettings = {
+          ...defaultStoreSettings,
+          storeName: targetCompany.name,
+          phone: targetCompany.phone || '',
+          address: targetCompany.address || '',
+          vatNumber: targetCompany.vatNumber || '',
+          crNumber: targetCompany.commercialRegister || '',
+          logoUrl: targetCompany.logoUrl || '',
+          defaultCurrency: targetCompany.defaultCurrency || 'YER',
+        };
+        setStoreSettings(cleanSettings);
+        localStorage.setItem(`${STORAGE_KEY}_store_settings`, JSON.stringify(cleanSettings));
+      }
+
+      setActiveCompanyId(targetCompany.id);
+      setSelectedCurrency(targetCompany.defaultCurrency || 'YER');
+      setEditingInvoice(null);
+      setEditingVoucher(null);
+      setNegativeStockWarning(null);
+      setPendingCloudSync(false);
+      setCloudBackupInfo(null);
+
+      const uid = firebaseUser?.uid;
+      const rev = uid ? readCloudRevisionMap()[getCompanyRevisionKey(uid, targetCompany.id)] ?? 0 : 0;
+      setLastCloudRevision(rev);
+
+      if (uid && isOnline) {
+        fetchManualCloudBackup(uid, false, targetCompany.id)
+          .then((res) => {
+            if (res.ok && res.data) setCloudBackupInfo(res.data);
+          })
+          .catch(() => {});
+      }
+
+      return {
+        ok: true,
+        message: `تم التحويل إلى شركة "${targetCompany.name}" بقاعدة بيانات معزولة بالكامل.`,
+      };
+    } finally {
+      setTimeout(() => {
+        isApplyingRemoteSyncRef.current = false;
+      }, 350);
+    }
+  };
+
+  const createCompanyProfile = async (
+    data: Omit<CompanyProfile, 'id' | 'createdAt' | 'updatedAt' | 'userId'> & {
+      switchImmediately?: boolean;
+    }
+  ): Promise<{ ok: boolean; company?: CompanyProfile; message: string }> => {
+    const cleanName = (data.name || '').trim();
+    if (!cleanName) {
+      return { ok: false, message: 'يرجى إدخال اسم الشركة أو النشاط التجاري.' };
+    }
+    const nowIso = new Date().toISOString();
+    const created: CompanyProfile = {
+      id: `comp-${Date.now().toString(36)}`,
+      name: cleanName,
+      activityType: (data.activityType || '').trim() || 'تجارة عامة',
+      defaultCurrency: data.defaultCurrency || 'YER',
+      vatNumber: (data.vatNumber || '').trim(),
+      commercialRegister: (data.commercialRegister || '').trim(),
+      phone: (data.phone || '').trim(),
+      address: (data.address || '').trim(),
+      logoUrl: data.logoUrl || '',
+      userId: firebaseUser?.uid || 'local',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const nextCompanies = [...companies, created];
+    setCompanies(nextCompanies);
+
+    if (data.switchImmediately !== false) {
+      // Save current company before initializing new clean workspace
+      try {
+        localStorage.setItem(
+          `tajer_company_ws_${activeCompanyId}`,
+          JSON.stringify({
+            companyId: activeCompanyId,
+            savedAt: nowIso,
+            storeSettings,
+            products,
+            warehouses,
+            branches,
+            activeBranchId,
+            invoices,
+            vouchers,
+            accounts,
+            transfers,
+            journalEntries,
+            currencies,
+            quotes,
+            supplierQuotes,
+            installments,
+            coupons,
+            batches,
+            cashDrawers,
+            cashAccountTransfers,
+            dailyClosures,
+            auditLogs,
+            openingBalances,
+            stockAdjustmentVouchers,
+            debitCreditNotes,
+            costCenters,
+            systemUsers,
+          })
+        );
+      } catch {
+        // ignore
+      }
+
+      isApplyingRemoteSyncRef.current = true;
+      try {
+        const seededWarehouse: Warehouse = {
+          id: `wh-${created.id}-1`,
+          name: 'المخزن الرئيسي',
+          location: created.address || 'الفرع الرئيسي',
+          isReadyGoods: true,
+          itemCount: 0,
+          totalValue: 0,
+          branchId: 'branch-1',
+        };
+        const seededDrawer: CashDrawer = {
+          id: `drw-${created.id}-1`,
+          name: 'الصندوق الرئيسي',
+          location: created.name,
+          currencySymbol:
+            created.defaultCurrency === 'SAR'
+              ? 'ر.س'
+              : created.defaultCurrency === 'USD'
+              ? '$'
+              : 'ر.ي',
+          openingBalance: 0,
+          currentBalance: 0,
+          assignedRole: 'cashier',
+          status: 'open',
+          branchId: 'branch-1',
+        };
+        setProducts([]);
+        setWarehouses([seededWarehouse]);
+        setBranches(
+          defaultBranchesSeed().map((b, idx) =>
+            idx === 0
+              ? {
+                  ...b,
+                  defaultWarehouseId: seededWarehouse.id,
+                  defaultCashDrawerId: seededDrawer.id,
+                  updatedAt: nowIso,
+                }
+              : b
+          )
+        );
+        setActiveBranchId('branch-1');
+        setInvoices([]);
+        setVouchers([]);
+        setAccounts([]);
+        setTransfers([]);
+        setJournalEntries([]);
+        setCurrencies(initialCurrencies);
+        setQuotes([]);
+        setSupplierQuotes([]);
+        setInstallments([]);
+        setCoupons([]);
+        setBatches([]);
+        setCashDrawers([seededDrawer]);
+        setCashAccountTransfers([]);
+        setDailyClosures([]);
+        setAuditLogs([]);
+        setOpeningBalances([]);
+        setStockAdjustmentVouchers([]);
+        setDebitCreditNotes([]);
+        setCostCenters([]);
+        setSystemUsers([]);
+        const cleanSettings: StoreSettings = {
+          ...defaultStoreSettings,
+          storeName: created.name,
+          phone: created.phone || '',
+          address: created.address || '',
+          vatNumber: created.vatNumber || '',
+          crNumber: created.commercialRegister || '',
+          logoUrl: created.logoUrl || '',
+          defaultCurrency: created.defaultCurrency || 'YER',
+        };
+        setStoreSettings(cleanSettings);
+        localStorage.setItem(`${STORAGE_KEY}_store_settings`, JSON.stringify(cleanSettings));
+        setActiveCompanyId(created.id);
+        setSelectedCurrency(created.defaultCurrency || 'YER');
+        setLastCloudRevision(0);
+        setCloudBackupInfo(null);
+      } finally {
+        setTimeout(() => {
+          isApplyingRemoteSyncRef.current = false;
+        }, 350);
+      }
+    }
+
+    return {
+      ok: true,
+      company: created,
+      message: `تم إنشاء ملف الشركة "${created.name}" بنجاح.`,
+    };
+  };
+
+  const updateCompanyProfile = (updated: CompanyProfile) => {
+    const nextComp: CompanyProfile = { ...updated, updatedAt: new Date().toISOString() };
+    setCompanies((prev) => prev.map((c) => (c.id === nextComp.id ? nextComp : c)));
+    if (nextComp.id === activeCompanyId) {
+      updateStoreSettings({
+        storeName: nextComp.name,
+        phone: nextComp.phone ?? storeSettings.phone,
+        address: nextComp.address ?? storeSettings.address,
+        vatNumber: nextComp.vatNumber ?? storeSettings.vatNumber,
+        crNumber: nextComp.commercialRegister ?? storeSettings.crNumber,
+        defaultCurrency: nextComp.defaultCurrency,
+        logoUrl: nextComp.logoUrl ?? storeSettings.logoUrl,
+      });
+    }
+  };
+
+  const deleteCompanyProfile = (companyId: string): { ok: boolean; message: string } => {
+    if (companies.length <= 1) {
+      return { ok: false, message: 'لا يمكن حذف الشركة الوحيدة في النظام.' };
+    }
+    if (companyId === activeCompanyId) {
+      return { ok: false, message: 'يرجى التبديل إلى شركة أخرى قبل حذف الشركة النشطة حالياً.' };
+    }
+    const target = companies.find((c) => c.id === companyId);
+    setCompanies((prev) => prev.filter((c) => c.id !== companyId));
+    try {
+      localStorage.removeItem(`tajer_company_ws_${companyId}`);
+    } catch {
+      // ignore
+    }
+    return {
+      ok: true,
+      message: `تم حذف ملف الشركة (${target?.name || companyId}) بنجاح.`,
+    };
   };
 
   // === تنفيذ دوال الأدوات الـ 50 الجديدة المربوطة بجذور النظام ===
@@ -11090,7 +11696,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       }
 
-      const remoteSnap = await fetchWorkspaceSnapshotFromCloud(uid);
+      const remoteSnap = await fetchWorkspaceSnapshotFromCloud(uid, cur.activeCompanyId);
       const localIsCleanSlate =
         cur.products.length === 0 &&
         cur.invoices.length === 0 &&
@@ -11209,6 +11815,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sourceDeviceName: cur.lanConfig.deviceName,
         revision: nextRev,
         snapshot: buildCompactWorkspaceSnapshot(),
+        companyId: cur.activeCompanyId,
       });
       await syncAllWorkspaceToCloud(uid, {
         settings: cur.storeSettings,
@@ -11545,7 +12152,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }, 300);
         }
       },
-      handleListenerError
+      handleListenerError,
+      activeCompanyId
     );
 
     const unsubRemoteWorkspace = subscribeToRemoteWorkspaceChanges(
@@ -11578,6 +12186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [
     firebaseUser,
+    activeCompanyId,
     subscription.remoteAccessEnabled,
     subscription.status,
     lanConfig.deviceId,
@@ -11608,6 +12217,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sourceDeviceName: cur.lanConfig.deviceName,
           revision: nextRev,
           snapshot: buildCompactWorkspaceSnapshot(),
+          companyId: cur.activeCompanyId,
         });
         if (res.offline) {
           setPendingCloudSync(true);
@@ -11627,6 +12237,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearTimeout(timer);
   }, [
     firebaseUser,
+    activeCompanyId,
     subscription.remoteAccessEnabled,
     subscription.autoCloudSync,
     subscription.status,
@@ -13300,9 +13911,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         convertFromSAR,
         updateCurrencyRate,
         updateCurrencyRatesBatch,
+        restoreDefaultCurrencies,
         addCurrency,
         updateCurrency,
         deleteCurrency,
+        companies,
+        activeCompanyId,
+        activeCompany,
+        createCompanyProfile,
+        updateCompanyProfile,
+        switchCompanyProfile,
+        deleteCompanyProfile,
+        getBackupFileName,
         globalSearchInitialQuery,
         setGlobalSearchInitialQuery,
         products,

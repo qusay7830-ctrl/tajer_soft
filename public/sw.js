@@ -1,5 +1,5 @@
 /* Tajer Soft Service Worker (PWA & Offline Shell Support) */
-const CACHE_VERSION = 'tajer-soft-v1';
+const CACHE_VERSION = 'tajer-soft-v2';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -7,11 +7,15 @@ const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/favicon.ico',
   '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
+  '/assets/aistudio/1796994253675_8faf2eb9.jpg',
 ];
 
 const NETWORK_ONLY_HOST_PATTERNS = [

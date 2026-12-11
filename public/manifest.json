@@ -2,7 +2,7 @@
   "id": "/",
   "name": "تاجر سوفت - نظام الإدارة التجارية والمحاسبية",
   "short_name": "تاجر سوفت",
-  "description": "نظام تاجر سوفت المتكامل لإدارة المبيعات والمشتريات، المخازن، الفواتير، الحسابات، السندات المالية وتعدد الفروع والعملات.",
+  "description": "نظام تاجر سوفت المتكامل لإدارة المبيعات والمشتريات، المخازن، الفواتير، الحسابات، السندات المالية وتعدد الفروع والشركات والعملات.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -10,11 +10,23 @@
   "orientation": "any",
   "dir": "rtl",
   "lang": "ar",
-  "theme_color": "#0d9488",
-  "background_color": "#f8fafc",
+  "theme_color": "#0E5A44",
+  "background_color": "#0E5A44",
   "categories": ["business", "finance", "productivity"],
   "prefer_related_applications": false,
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/pwa-192x192.png",
       "sizes": "192x192",
@@ -26,12 +38,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/pwa-maskable-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     },
     {
       "src": "/icon.svg",
@@ -48,7 +54,7 @@
       "url": "/?view=sales",
       "icons": [
         {
-          "src": "/pwa-192x192.png",
+          "src": "/icon-192.png",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -61,7 +67,7 @@
       "url": "/?view=receipt",
       "icons": [
         {
-          "src": "/pwa-192x192.png",
+          "src": "/icon-192.png",
           "sizes": "192x192",
           "type": "image/png"
         }

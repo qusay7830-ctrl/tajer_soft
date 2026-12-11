@@ -1470,3 +1470,19 @@ export interface LinkedGoogleAccount {
   lastBackupAt?: string;
   lastBackupDevice?: string;
 }
+
+export interface CompanyProfile {
+  id: string;
+  userId?: string;
+  name: string;
+  activityType?: string;
+  logoUrl?: string;
+  defaultCurrency: 'YER' | 'SAR' | 'USD';
+  vatNumber?: string;
+  commercialRegister?: string;
+  phone?: string;
+  address?: string;
+  isDefault?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

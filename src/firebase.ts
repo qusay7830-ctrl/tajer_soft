@@ -1134,6 +1134,14 @@ export async function fetchSubscriptionFromCloud(
 
 const workspacePushChains = new Map<string, Promise<unknown>>();
 
+function resolveCompanyScopedDocId(companyId?: string): string {
+  const trimmed = (companyId || '').trim();
+  if (!trimmed || trimmed === 'company-default') {
+    return 'latest';
+  }
+  return sanitizeId(`company_${trimmed}`);
+}
+
 export async function pushWorkspaceSnapshotToCloud(
   userId: string,
   params: {
@@ -1141,25 +1149,28 @@ export async function pushWorkspaceSnapshotToCloud(
     sourceDeviceName: string;
     revision: number;
     snapshot: Record<string, unknown>;
+    companyId?: string;
   }
 ): Promise<{ ok: boolean; offline?: boolean }> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { ok: false, offline: true };
   }
   const safeUid = sanitizeId(userId);
-  const path = `users/${safeUid}/workspaceSync/latest`;
+  const docId = resolveCompanyScopedDocId(params.companyId);
+  const path = `users/${safeUid}/workspaceSync/${docId}`;
   const serialized = JSON.stringify(params.snapshot);
   if (serialized.length > 840000) {
     console.warn('Workspace snapshot approaches Firestore document size limit; skipping oversized fields.');
     return { ok: false };
   }
 
-  const prevChain = workspacePushChains.get(safeUid) || Promise.resolve();
+  const chainKey = `${safeUid}_${docId}`;
+  const prevChain = workspacePushChains.get(chainKey) || Promise.resolve();
   const nextTask = prevChain
     .catch(() => {})
     .then(async (): Promise<{ ok: boolean; offline?: boolean }> => {
       try {
-        await setDoc(doc(db, 'users', safeUid, 'workspaceSync', 'latest'), {
+        await setDoc(doc(db, 'users', safeUid, 'workspaceSync', docId), {
           userId: safeUid,
           sourceDeviceId: truncate(params.sourceDeviceId || 'web-device', 64),
           sourceDeviceName: truncate(params.sourceDeviceName || 'جهاز التاجر', 80),
@@ -1177,20 +1188,24 @@ export async function pushWorkspaceSnapshotToCloud(
       }
     });
 
-  workspacePushChains.set(safeUid, nextTask);
+  workspacePushChains.set(chainKey, nextTask);
   return nextTask;
 }
 
-export async function fetchWorkspaceSnapshotFromCloud(userId: string): Promise<{
+export async function fetchWorkspaceSnapshotFromCloud(
+  userId: string,
+  companyId?: string
+): Promise<{
   sourceDeviceId: string;
   sourceDeviceName: string;
   revision: number;
   snapshot: Record<string, unknown>;
 } | null> {
   const safeUid = sanitizeId(userId);
-  const path = `users/${safeUid}/workspaceSync/latest`;
+  const docId = resolveCompanyScopedDocId(companyId);
+  const path = `users/${safeUid}/workspaceSync/${docId}`;
   try {
-    const snap = await getDoc(doc(db, 'users', safeUid, 'workspaceSync', 'latest'));
+    const snap = await getDoc(doc(db, 'users', safeUid, 'workspaceSync', docId));
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
     const rawJson = typeof data.stateJson === 'string' ? data.stateJson : '';
@@ -1218,13 +1233,15 @@ export function subscribeToWorkspaceSnapshotFromCloud(
     revision: number;
     snapshot: Record<string, unknown>;
   }) => void,
-  onError?: (err: unknown) => void
+  onError?: (err: unknown) => void,
+  companyId?: string
 ): Unsubscribe {
   const safeUid = sanitizeId(userId);
-  const path = `users/${safeUid}/workspaceSync/latest`;
+  const docId = resolveCompanyScopedDocId(companyId);
+  const path = `users/${safeUid}/workspaceSync/${docId}`;
   let active = true;
   const unsub = onSnapshot(
-    doc(db, 'users', safeUid, 'workspaceSync', 'latest'),
+    doc(db, 'users', safeUid, 'workspaceSync', docId),
     (snap) => {
       if (!active || !snap.exists()) return;
       const data = snap.data() as Record<string, unknown>;
@@ -1362,6 +1379,7 @@ export async function saveManualCloudBackup(
     accountsCount: number;
     vouchersCount: number;
     snapshot: Record<string, unknown>;
+    companyId?: string;
   }
 ): Promise<{ ok: boolean; message: string }> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1371,7 +1389,8 @@ export async function saveManualCloudBackup(
     };
   }
   const safeUid = sanitizeId(userId);
-  const path = `users/${safeUid}/backups/latest`;
+  const docId = resolveCompanyScopedDocId(params.companyId);
+  const path = `users/${safeUid}/backups/${docId}`;
   let serialized = JSON.stringify(params.snapshot);
 
   // Guard Firestore 1 MiB document size limit cleanly by trimming bulky logs/attachments if oversized
@@ -1390,7 +1409,7 @@ export async function saveManualCloudBackup(
   }
 
   try {
-    await setDoc(doc(db, 'users', safeUid, 'backups', 'latest'), {
+    await setDoc(doc(db, 'users', safeUid, 'backups', docId), {
       userId: safeUid,
       backupAt: truncate(params.backupAt || new Date().toISOString(), 50),
       deviceName: truncate(params.deviceName || 'جهاز التاجر', 80),
@@ -1426,12 +1445,14 @@ export async function saveManualCloudBackup(
 
 export async function fetchManualCloudBackup(
   userId: string,
-  includeSnapshot = true
+  includeSnapshot = true,
+  companyId?: string
 ): Promise<{ ok: boolean; data: CloudBackupRecordInfo | null; message?: string }> {
   const safeUid = sanitizeId(userId);
-  const path = `users/${safeUid}/backups/latest`;
+  const docId = resolveCompanyScopedDocId(companyId);
+  const path = `users/${safeUid}/backups/${docId}`;
   try {
-    const snap = await getDoc(doc(db, 'users', safeUid, 'backups', 'latest'));
+    const snap = await getDoc(doc(db, 'users', safeUid, 'backups', docId));
     if (!snap.exists()) {
       return { ok: true, data: null };
     }

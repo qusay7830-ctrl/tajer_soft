@@ -30,7 +30,7 @@ import {
   downloadElementAsPdf,
   shareInvoicePngViaWhatsapp,
 } from '../../utils/invoiceExport';
-import { OfficialTaxInvoiceSheet, ReadingModeButton } from '../OfficialTaxDocument';
+import { OfficialTaxInvoiceSheet, OfficialQrSvg, ReadingModeButton } from '../OfficialTaxDocument';
 
 export const InvoicePrintModal: React.FC = () => {
   const { modalState, closeModal, openModal, accounts, products, storeSettings } = useApp();
@@ -108,6 +108,14 @@ export const InvoicePrintModal: React.FC = () => {
   const warehouseDisplay = invoice.warehouseName || 'المخزن الرئيسي';
 
   const totalQty = invoice.items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+  const qrPayload = [
+    storeSettings.storeName || 'تاجر سوفت',
+    storeSettings.vatNumber || '000000000000000',
+    invoice.date,
+    cleanInvoiceNo,
+    String(invoice.netAmount ?? invoice.totalAmount ?? 0),
+    String(invoice.taxAmount ?? 0),
+  ].join('|');
   const totalFinal = invoice.netAmount ?? invoice.totalAmount;
   const totalLineDiscounts = invoice.items.reduce((sum, it) => sum + (it.discount || 0), 0);
   const discountVal = (invoice.discountAmount || 0) + totalLineDiscounts;
@@ -771,13 +779,13 @@ ${partyRoleLabel}: ${invoice.partyName}
                 {/* QR Code and Verification Box */}
                 {storeSettings.showQrOnInvoice !== false && (
                   <div className="flex items-center gap-3 p-3 border border-slate-300 rounded-lg bg-slate-50/50 flex-1">
-                    <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0">
-                      <QrCode className="w-14 h-14 text-slate-900" />
+                    <div className="bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0">
+                      <OfficialQrSvg payload={qrPayload} size={64} />
                     </div>
                     <div className="text-[11px] text-slate-600 leading-relaxed">
-                      <div className="font-black text-slate-900 mb-0.5">رمز التحقق الإلكتروني</div>
+                      <div className="font-black text-slate-900 mb-0.5">رمز التحقق الإلكتروني (QR)</div>
                       <div>نظام تاجر سوفت للفوترة والضريبة</div>
-                      <div>فاتورة معتمدة ومسجلة في النظام</div>
+                      <div className="font-mono text-[10px] text-slate-500">رقم المرجع: {cleanInvoiceNo}</div>
                     </div>
                   </div>
                 )}
@@ -1008,6 +1016,40 @@ ${partyRoleLabel}: ${invoice.partyName}
                 <div className="font-bold font-sans text-xs">
                   * رصيدك الحالي هو : {currentBalance.toLocaleString()} {currencyLabel}
                 </div>
+
+                {/* Barcode SVG + QR Verification Block for Thermal Printers */}
+                {storeSettings.showQrOnInvoice !== false && (
+                  <div className="pt-2 border-t border-dashed border-slate-400 flex flex-col items-center gap-1.5">
+                    <svg
+                      viewBox="0 0 180 28"
+                      className="w-40 h-7 text-slate-950"
+                      role="img"
+                      aria-label={`باركود الفاتورة ${cleanInvoiceNo}`}
+                    >
+                      {Array.from({ length: 36 }).map((_, barIdx) => {
+                        const charCode = cleanInvoiceNo.charCodeAt(barIdx % cleanInvoiceNo.length) || 49;
+                        const w = ((charCode + barIdx * 7) % 3) + 1;
+                        return (
+                          <rect
+                            key={barIdx}
+                            x={barIdx * 5}
+                            y={0}
+                            width={w}
+                            height={28}
+                            fill="currentColor"
+                          />
+                        );
+                      })}
+                    </svg>
+                    <span className="text-[10px] font-mono font-bold tracking-widest">
+                      {invoice.invoiceNumber}
+                    </span>
+                    <div className="p-1 bg-white border border-slate-300 rounded">
+                      <OfficialQrSvg payload={qrPayload} size={68} />
+                    </div>
+                  </div>
+                )}
+
                 <div className="text-center font-black font-sans text-sm pt-2 border-t border-dashed border-slate-400">
                   * {storeSettings.storeName || 'تاجر سوفت'}
                 </div>

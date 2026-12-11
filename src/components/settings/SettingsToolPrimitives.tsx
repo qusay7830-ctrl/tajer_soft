@@ -15,11 +15,13 @@ import {
   UserCircle2,
   ArchiveRestore,
   Building2,
+  Briefcase,
 } from 'lucide-react';
 
 export type SettingsSectionId =
   | 'account_login'
   | 'backup_restore'
+  | 'companies'
   | 'admin_center'
   | 'branches'
   | 'network_subscriptions'
@@ -62,6 +64,15 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     range: 'حفظ واستعادة',
     description: 'حفظ نسخة احتياطية إلى حساب Google السحابي، تصدير JSON، واستعادة البيانات بعد التأكيد',
     icon: ArchiveRestore,
+  },
+  {
+    id: 'companies',
+    code: 'CO',
+    label: 'الشركات والنشاطات المستقلة',
+    count: 'شركات',
+    range: 'عزل البيانات',
+    description: 'إدارة أكثر من شركة ونشاط تجاري ببيانات معزولة تماماً في المخزون والفواتير والسحابة',
+    icon: Briefcase,
   },
   {
     id: 'admin_center',

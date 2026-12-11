@@ -10,8 +10,16 @@ import {
   FileText,
   Receipt,
   X,
+  ShoppingBag,
+  ArrowDownLeft,
+  ArrowUpRight,
+  ClipboardCheck,
+  BarChart3,
+  Coins,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+
+const ARABIC_SHORT_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 export const DashboardKpiStrip: React.FC = () => {
   const {
@@ -22,7 +30,9 @@ export const DashboardKpiStrip: React.FC = () => {
     vouchers,
     installments,
     formatCurrency,
+    convertToBaseYER,
     setActiveTab,
+    openWorkspaceNode,
     openModal,
     storeSettings,
   } = useApp();
@@ -31,22 +41,36 @@ export const DashboardKpiStrip: React.FC = () => {
   const isMasked = Boolean(storeSettings.privacyMaskMode);
   const displayMoney = (val: number) => (isMasked ? '••••••' : formatCurrency(val));
 
-  // 1. Today's Sales (مبيعات اليوم)
-  const todayIso = new Date().toISOString().split('T')[0];
-  const todaySalesInvoices = invoices.filter(
-    (inv) => inv.type === 'sale' && !inv.isReturn && inv.date === todayIso
-  );
-  const allSalesInvoices = invoices.filter((inv) => inv.type === 'sale' && !inv.isReturn);
-  const todaySalesTotal = todaySalesInvoices.reduce(
-    (sum, inv) => sum + (inv.netAmount ?? inv.totalAmount),
-    0
-  );
-  const allSalesTotal = allSalesInvoices.reduce(
-    (sum, inv) => sum + (inv.netAmount ?? inv.totalAmount),
-    0
-  );
+  // Helper: convert invoice amount to base YER consistently
+  const getInvoiceNetYER = (inv: (typeof invoices)[number]) => {
+    if (typeof inv.baseNetAmount === 'number' && Number.isFinite(inv.baseNetAmount)) {
+      return inv.baseNetAmount;
+    }
+    const amt = inv.netAmount ?? inv.totalAmount;
+    return convertToBaseYER(amt, inv.currencyCode || 'YER', inv.exchangeRate);
+  };
 
-  // 2. Cash Liquidity in Safe/Drawers (النقدية المتاحة في الصندوق)
+  // 1. Today's Sales & Estimated Profits
+  const todayIso = new Date().toISOString().split('T')[0];
+  const allSalesInvoices = invoices.filter((inv) => inv.type === 'sale' && !inv.isReturn);
+  const todaySalesInvoices = allSalesInvoices.filter((inv) => inv.date === todayIso);
+
+  const todaySalesTotal = todaySalesInvoices.reduce((sum, inv) => sum + getInvoiceNetYER(inv), 0);
+  const allSalesTotal = allSalesInvoices.reduce((sum, inv) => sum + getInvoiceNetYER(inv), 0);
+
+  const computeSalesCostYER = (list: typeof allSalesInvoices) =>
+    list.reduce((sum, inv) => {
+      const invCost = inv.items.reduce(
+        (s, it) => s + (it.baseQuantity ?? it.quantity) * (it.costPrice || 0),
+        0
+      );
+      return sum + invCost;
+    }, 0);
+
+  const todayEstimatedProfit = Math.max(0, todaySalesTotal - computeSalesCostYER(todaySalesInvoices));
+  const totalEstimatedProfit = allSalesTotal - computeSalesCostYER(allSalesInvoices);
+
+  // 2. Cash Liquidity in Safe/Drawers (النقدية المتاحة في الصناديق)
   const totalCashLiquidity = cashDrawers.reduce((sum, d) => sum + d.currentBalance, 0);
   const activeDrawersCount = cashDrawers.filter((d) => d.status === 'open').length;
 
@@ -63,11 +87,7 @@ export const DashboardKpiStrip: React.FC = () => {
     (sum, p) => sum + Math.max(0, p.quantity) * Math.max(0, p.costPrice),
     0
   );
-  const totalCogsSold = allSalesInvoices.reduce((sum, inv) => {
-    const rate = inv.exchangeRate && inv.exchangeRate > 0 ? inv.exchangeRate : 1;
-    const invCost = inv.items.reduce((s, it) => s + (it.baseQuantity ?? it.quantity) * (it.costPrice || 0), 0);
-    return sum + invCost * (invCost > 0 ? 1 : rate * 0);
-  }, 0);
+  const totalCogsSold = computeSalesCostYER(allSalesInvoices);
   const totalCurrentAssets = totalCashLiquidity + totalCustomerDebts + totalInventoryCostValue;
   const liquidityRatio =
     supplierPayables > 0
@@ -79,6 +99,28 @@ export const DashboardKpiStrip: React.FC = () => {
     totalCurrentAssets > 0 ? Math.min(100, Math.round((supplierPayables / totalCurrentAssets) * 1000) / 10) : 0;
   const inventoryTurnover =
     totalInventoryCostValue > 0 ? Math.round((totalCogsSold / totalInventoryCostValue) * 100) / 100 : 0;
+
+  // 5. Weekly Sales Chart Data (Last 7 days live)
+  const weeklySalesData = useMemo(() => {
+    const days: Array<{ iso: string; dayLabel: string; totalYER: number; count: number }> = [];
+    const now = new Date();
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - offset);
+      const iso = d.toISOString().split('T')[0];
+      const dayInvoices = allSalesInvoices.filter((inv) => inv.date === iso);
+      const totalYER = dayInvoices.reduce((s, inv) => s + getInvoiceNetYER(inv), 0);
+      days.push({
+        iso,
+        dayLabel: offset === 0 ? 'اليوم' : ARABIC_SHORT_DAYS[d.getDay()],
+        totalYER,
+        count: dayInvoices.length,
+      });
+    }
+    const maxVal = Math.max(1, ...days.map((d) => d.totalYER));
+    const weekSum = days.reduce((s, d) => s + d.totalYER, 0);
+    return { days, maxVal, weekSum };
+  }, [allSalesInvoices, convertToBaseYER]);
 
   // Instant inline matches when typing in Home Search Bar
   const instantMatches = useMemo(() => {
@@ -175,13 +217,13 @@ export const DashboardKpiStrip: React.FC = () => {
 
   return (
     <section className="space-y-4">
-      {/* 1. شريط البحث الشامل الفوري (Global Instant Search Bar) */}
+      {/* 1. شريط البحث الشامل الفوري */}
       <div className="relative">
         <form
           onSubmit={handleSearchSubmit}
-          className="flex items-center gap-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-2.5 focus-within:border-teal-600 dark:focus-within:border-teal-500 transition-colors"
+          className="flex items-center gap-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-2.5 focus-within:border-emerald-700 dark:focus-within:border-emerald-500 transition-colors"
         >
-          <Search className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
+          <Search className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
           <input
             type="text"
             value={quickQuery}
@@ -201,7 +243,7 @@ export const DashboardKpiStrip: React.FC = () => {
           )}
           <button
             type="submit"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl app-accent-bg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>بحث شامل</span>
             <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono opacity-85">
@@ -234,10 +276,10 @@ export const DashboardKpiStrip: React.FC = () => {
                       key={item.id}
                       type="button"
                       onClick={item.action}
-                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-right hover:bg-teal-50/60 dark:hover:bg-teal-950/30 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-right hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
@@ -265,7 +307,7 @@ export const DashboardKpiStrip: React.FC = () => {
                     setQuickQuery('');
                     openModal('globalSearch', { query: q });
                   }}
-                  className="w-full px-4 py-2 text-center text-xs font-bold text-teal-600 dark:text-teal-400 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="w-full px-4 py-2 text-center text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   عرض كافة النتائج في محرك البحث الشامل ←
                 </button>
@@ -275,70 +317,92 @@ export const DashboardKpiStrip: React.FC = () => {
         )}
       </div>
 
-      {/* 2. لوحة المؤشرات الذكية العلوية (Smart KPI Cards) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* KPI 1: إجمالي مبيعات اليوم */}
+      {/* 2. لوحة المؤشرات الذكية الرئيسية (4 KPI Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        {/* KPI 1: مبيعات اليوم */}
         <button
           type="button"
-          onClick={() => setActiveTab('profit_summary')}
-          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 hover:border-teal-500/60 transition-colors flex items-center justify-between gap-4 cursor-pointer"
+          onClick={() => setActiveTab('sales')}
+          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 hover:border-emerald-600/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
         >
           <div className="min-w-0">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
-              إجمالي مبيعات اليوم
+              مبيعات اليوم
             </span>
-            <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-1">
+            <div className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-1">
               {displayMoney(todaySalesTotal)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate">
               {todaySalesInvoices.length > 0
-                ? `${todaySalesInvoices.length} فاتورة اليوم · الإجمالي: ${displayMoney(allSalesTotal)}`
-                : `إجمالي المبيعات الكلي: ${displayMoney(allSalesTotal)} (${allSalesInvoices.length} فاتورة)`}
+                ? `${todaySalesInvoices.length} فاتورة اليوم · الكلي ${displayMoney(allSalesTotal)}`
+                : `الإجمالي الكلي: ${displayMoney(allSalesTotal)}`}
             </div>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <TrendingUp className="w-5 h-5" />
           </div>
         </button>
 
-        {/* KPI 2: النقدية الحالية في الصندوق */}
+        {/* KPI 2: الأرباح التقديرية */}
         <button
           type="button"
-          onClick={() => setActiveTab('cash_closure')}
-          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 hover:border-teal-500/60 transition-colors flex items-center justify-between gap-4 cursor-pointer"
+          onClick={() => setActiveTab('profit_summary')}
+          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 hover:border-teal-600/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
         >
           <div className="min-w-0">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
-              النقدية المتاحة في الصندوق
+              الأرباح التقديرية
             </span>
-            <div className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">
-              {displayMoney(totalCashLiquidity)}
+            <div className="text-lg sm:text-xl font-extrabold text-teal-700 dark:text-teal-400 tabular-nums mt-1">
+              {displayMoney(todaySalesInvoices.length > 0 ? todayEstimatedProfit : totalEstimatedProfit)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-              {activeDrawersCount} صناديق نشطة · عرض الخزائن وإغلاق الوردية
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate">
+              إجمالي الأرباح التراكمية: {displayMoney(totalEstimatedProfit)}
             </div>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
+            <Coins className="w-5 h-5" />
+          </div>
+        </button>
+
+        {/* KPI 3: النقدية في الصناديق */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('cash_closure')}
+          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 hover:border-sky-600/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+        >
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
+              النقدية في الصناديق
+            </span>
+            <div className="text-lg sm:text-xl font-extrabold text-sky-700 dark:text-sky-400 tabular-nums mt-1">
+              {displayMoney(totalCashLiquidity)}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate">
+              {activeDrawersCount} صناديق نشطة · عرض الخزائن
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0">
             <Wallet className="w-5 h-5" />
           </div>
         </button>
 
-        {/* KPI 3: إجمالي الديون والذمم المستحقة على العملاء */}
+        {/* KPI 4: الديون والذمم المستحقة */}
         <button
           type="button"
           onClick={() => setActiveTab('accounts')}
-          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 hover:border-amber-500/60 transition-colors flex items-center justify-between gap-4 cursor-pointer"
+          className="text-right bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 hover:border-amber-500/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
         >
           <div className="min-w-0">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
-              الديون والذمم المستحقة على العملاء
+              ذمم العملاء المستحقة
             </span>
-            <div className="text-xl sm:text-2xl font-extrabold text-amber-700 dark:text-amber-400 tabular-nums mt-1">
+            <div className="text-lg sm:text-xl font-extrabold text-amber-700 dark:text-amber-400 tabular-nums mt-1">
               {displayMoney(totalCustomerDebts)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate">
               {customerAccounts.length} عملاء مدينين
-              {overdueInstallmentsCount > 0 ? ` · ${overdueInstallmentsCount} أقساط متأخرة` : ''}
+              {overdueInstallmentsCount > 0 ? ` · ${overdueInstallmentsCount} متأخرة` : ''}
             </div>
           </div>
           <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -347,38 +411,238 @@ export const DashboardKpiStrip: React.FC = () => {
         </button>
       </div>
 
-      {/* 3. مؤشرات الأداء المالية الحية (#36): نسبة السيولة، المديونية، ودوران المخزون */}
-      <div className="grid grid-cols-3 gap-3">
+      {/* 3. أزرار الاختصارات السريعة الملونة (4 عمليات يومية رئيسية) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
-          onClick={() => setActiveTab('reports')}
-          className="bg-white dark:bg-slate-900 rounded-xl px-3.5 py-2.5 border border-slate-200 dark:border-slate-800 hover:border-teal-500/50 transition-colors flex items-center justify-between gap-2 text-right cursor-pointer"
+          onClick={() =>
+            openWorkspaceNode({
+              id: 'sales:new',
+              label: 'فواتير المبيعات',
+              tab: 'sales',
+              treeNodeId: 'sales:new',
+              subConfig: { salesSubView: 'new' },
+            })
+          }
+          className="flex items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors cursor-pointer text-right shadow-xs"
         >
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">نسبة السيولة</span>
-          <span className={`text-xs sm:text-sm font-black font-mono tabular-nums ${liquidityRatio >= 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}`}>
-            {isMasked ? '•••' : `${liquidityRatio}x`}
-          </span>
+          <div>
+            <div className="text-xs sm:text-sm font-black">فاتورة مبيعات</div>
+            <div className="text-[10px] text-emerald-100">إصدار سريع وطباعة</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <ShoppingBag className="w-5 h-5" />
+          </div>
         </button>
+
         <button
           type="button"
-          onClick={() => setActiveTab('reports')}
-          className="bg-white dark:bg-slate-900 rounded-xl px-3.5 py-2.5 border border-slate-200 dark:border-slate-800 hover:border-teal-500/50 transition-colors flex items-center justify-between gap-2 text-right cursor-pointer"
+          onClick={() =>
+            openWorkspaceNode({
+              id: 'finance:receipt',
+              label: 'سند القبض',
+              tab: 'vouchers',
+              treeNodeId: 'finance:receipt',
+              subConfig: { vouchersSubView: 'new', vouchersType: 'receipt' },
+            })
+          }
+          className="flex items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold transition-colors cursor-pointer text-right shadow-xs"
         >
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">نسبة المديونية</span>
-          <span className={`text-xs sm:text-sm font-black font-mono tabular-nums ${debtRatioPct <= 40 ? 'text-slate-800 dark:text-slate-100' : 'text-rose-600'}`}>
-            {isMasked ? '•••' : `${debtRatioPct}%`}
-          </span>
+          <div>
+            <div className="text-xs sm:text-sm font-black">سند قبض</div>
+            <div className="text-[10px] text-sky-100">تحصيل نقدي أو حوالة</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <ArrowDownLeft className="w-5 h-5" />
+          </div>
         </button>
+
         <button
           type="button"
-          onClick={() => setActiveTab('reports')}
-          className="bg-white dark:bg-slate-900 rounded-xl px-3.5 py-2.5 border border-slate-200 dark:border-slate-800 hover:border-teal-500/50 transition-colors flex items-center justify-between gap-2 text-right cursor-pointer"
+          onClick={() =>
+            openWorkspaceNode({
+              id: 'finance:payment',
+              label: 'سند الصرف',
+              tab: 'vouchers',
+              treeNodeId: 'finance:payment',
+              subConfig: { vouchersSubView: 'new', vouchersType: 'payment' },
+            })
+          }
+          className="flex items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition-colors cursor-pointer text-right shadow-xs"
         >
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">دوران المخزون</span>
-          <span className="text-xs sm:text-sm font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
-            {isMasked ? '•••' : `${inventoryTurnover}x`}
-          </span>
+          <div>
+            <div className="text-xs sm:text-sm font-black">سند صرف</div>
+            <div className="text-[10px] text-rose-100">صرف للموردين والمصاريف</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <ArrowUpRight className="w-5 h-5" />
+          </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            openWorkspaceNode({
+              id: 'warehouse:audit',
+              label: 'جرد مخزن',
+              tab: 'warehouse',
+              treeNodeId: 'warehouse:audit',
+              subConfig: { warehouseSubTab: 'audit' },
+            })
+          }
+          className="flex items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold transition-colors cursor-pointer text-right shadow-xs"
+        >
+          <div>
+            <div className="text-xs sm:text-sm font-black">جرد مخزن</div>
+            <div className="text-[10px] text-slate-900/80">مطابقة وتسوية سريعة</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-slate-950/10 flex items-center justify-center shrink-0">
+            <ClipboardCheck className="w-5 h-5" />
+          </div>
+        </button>
+      </div>
+
+      {/* 4. الرسم البياني الأسبوعي للمبيعات + المؤشرات المالية السريعة */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Weekly Sales Bar Chart */}
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                  مؤشر مبيعات الأسبوع (آخر 7 أيام)
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  إجمالي الأسبوع: {displayMoney(weeklySalesData.weekSum)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('reports')}
+              className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+            >
+              التقارير التفصيلية ←
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-2 items-end h-36 pt-4 border-t border-slate-100 dark:border-slate-800">
+            {weeklySalesData.days.map((day, idx) => {
+              const pct =
+                weeklySalesData.weekSum > 0
+                  ? Math.max(8, Math.round((day.totalYER / weeklySalesData.maxVal) * 100))
+                  : 8;
+              const isToday = idx === 6;
+              return (
+                <div
+                  key={day.iso}
+                  title={`${day.dayLabel} (${day.iso}): ${displayMoney(day.totalYER)} (${day.count} فاتورة)`}
+                  className="flex flex-col items-center justify-end h-full gap-1.5 group"
+                >
+                  <span className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums opacity-85 truncate max-w-full">
+                    {day.totalYER > 0
+                      ? isMasked
+                        ? '••'
+                        : day.totalYER >= 1000
+                        ? `${Math.round(day.totalYER / 1000)}k`
+                        : Math.round(day.totalYER)
+                      : '0'}
+                  </span>
+                  <div className="w-full max-w-[36px] flex-1 flex items-end justify-center bg-slate-100/80 dark:bg-slate-800/60 rounded-lg overflow-hidden p-0.5">
+                    <div
+                      style={{ height: `${day.totalYER > 0 ? pct : 6}%` }}
+                      className={`w-full rounded-md transition-all ${
+                        day.totalYER === 0
+                          ? 'bg-slate-300 dark:bg-slate-700'
+                          : isToday
+                          ? 'bg-[#0E5A44] dark:bg-emerald-500'
+                          : 'bg-emerald-500/80 dark:bg-emerald-600/80 group-hover:bg-[#0E5A44]'
+                      }`}
+                    />
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold whitespace-nowrap ${
+                      isToday
+                        ? 'text-emerald-800 dark:text-emerald-300'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {day.dayLabel}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Financial Ratios Stack */}
+        <div className="lg:col-span-4 grid grid-cols-3 lg:grid-cols-1 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('reports')}
+            className="bg-white dark:bg-slate-900 rounded-2xl px-4 py-3 border border-slate-200 dark:border-slate-800 hover:border-emerald-600/50 transition-colors flex flex-col lg:flex-row items-start lg:items-center justify-between gap-1 text-right cursor-pointer"
+          >
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                نسبة السيولة
+              </span>
+              <span className="hidden lg:block text-[10px] text-slate-400">
+                تغطية النقد والذمم للالتزامات
+              </span>
+            </div>
+            <span
+              className={`text-sm sm:text-base font-black font-mono tabular-nums ${
+                liquidityRatio >= 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'
+              }`}
+            >
+              {isMasked ? '•••' : `${liquidityRatio}x`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('reports')}
+            className="bg-white dark:bg-slate-900 rounded-2xl px-4 py-3 border border-slate-200 dark:border-slate-800 hover:border-emerald-600/50 transition-colors flex flex-col lg:flex-row items-start lg:items-center justify-between gap-1 text-right cursor-pointer"
+          >
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                نسبة المديونية
+              </span>
+              <span className="hidden lg:block text-[10px] text-slate-400">
+                مستحقات الموردين إلى الأصول
+              </span>
+            </div>
+            <span
+              className={`text-sm sm:text-base font-black font-mono tabular-nums ${
+                debtRatioPct <= 40 ? 'text-slate-800 dark:text-slate-100' : 'text-rose-600'
+              }`}
+            >
+              {isMasked ? '•••' : `${debtRatioPct}%`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('reports')}
+            className="bg-white dark:bg-slate-900 rounded-2xl px-4 py-3 border border-slate-200 dark:border-slate-800 hover:border-emerald-600/50 transition-colors flex flex-col lg:flex-row items-start lg:items-center justify-between gap-1 text-right cursor-pointer"
+          >
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                دوران المخزون
+              </span>
+              <span className="hidden lg:block text-[10px] text-slate-400">
+                كفاءة تصريف البضاعة المخزنية
+              </span>
+            </div>
+            <span className="text-sm sm:text-base font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
+              {isMasked ? '•••' : `${inventoryTurnover}x`}
+            </span>
+          </button>
+        </div>
       </div>
     </section>
   );

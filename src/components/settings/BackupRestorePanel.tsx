@@ -28,6 +28,7 @@ interface PendingJsonRestorePreview {
   fileName: string;
   rawJson: string;
   exportedAt: string;
+  companyName?: string;
   itemsCount: number;
   invoicesCount: number;
   accountsCount: number;
@@ -59,6 +60,8 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
     runIntegrityCheck,
     updateStoreSettings,
     currentRolePermissions,
+    activeCompany,
+    getBackupFileName,
   } = useApp();
 
   const [isSavingCloud, setIsSavingCloud] = useState(false);
@@ -136,8 +139,7 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
       return;
     }
     const jsonStr = exportDatabaseJson();
-    const dateStamp = new Date().toISOString().split('T')[0];
-    const fileName = `tajer-soft-backup-${dateStamp}.json`;
+    const fileName = getBackupFileName('json');
     const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -220,6 +222,7 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
           fileName: file.name,
           rawJson: rawText,
           exportedAt: String(parsed.backupAt || parsed.exportedAt || ''),
+          companyName: parsed.companyName ? String(parsed.companyName) : undefined,
           itemsCount: Array.isArray(parsed.products) ? parsed.products.length : 0,
           invoicesCount: Array.isArray(parsed.invoices) ? parsed.invoices.length : 0,
           accountsCount: Array.isArray(parsed.accounts) ? parsed.accounts.length : 0,
@@ -257,10 +260,10 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
         <div>
           <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Cloud className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
-            <span>النسخ الاحتياطي والاستعادة</span>
+            <span>النسخ الاحتياطي والاستعادة — {activeCompany.name}</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            احفظ نسخة احتياطية كاملة إلى حسابك في Google أو صدّر ملف JSON إلى جهازك، مع تأكيد الاستعادة بأمان
+            احفظ نسخة احتياطية كاملة ومعزولة للشركة النشطة ({activeCompany.name}) إلى السحابة أو ملف JSON باسم الشركة والتاريخ
           </p>
         </div>
 
@@ -617,7 +620,13 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
                 تأكيد استعادة النسخة الاحتياطية من الملف ({jsonRestoreConfirm.fileName})
               </h4>
               <p className="text-xs text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
-                سيتم استبدال البيانات الحالية بمحتوى الملف المحدد.
+                سيتم استبدال البيانات الحالية للشركة ({activeCompany.name}) بمحتوى الملف المحدد.
+                {jsonRestoreConfirm.companyName && (
+                  <>
+                    {' '}
+                    اسم الشركة في الملف: <strong>{jsonRestoreConfirm.companyName}</strong>.
+                  </>
+                )}
                 {jsonRestoreConfirm.exportedAt && (
                   <>
                     {' '}

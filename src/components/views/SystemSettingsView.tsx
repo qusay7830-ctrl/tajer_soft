@@ -34,6 +34,7 @@ import { BranchesManagementPanel } from '../settings/BranchesManagementPanel';
 import { NetworkSubscriptionsPanel } from '../settings/NetworkSubscriptionsPanel';
 import { AccountLoginSyncPanel } from '../settings/AccountLoginSyncPanel';
 import { BackupRestorePanel } from '../settings/BackupRestorePanel';
+import { CompanyProfilesPanel } from '../settings/CompanyProfilesPanel';
 import { ActiveSettingsModal, SettingsModalsHub } from '../settings/SettingsModalsHub';
 import { ChartOfAccountsModal } from '../modals/ChartOfAccountsModal';
 import { YearEndClosingModal } from '../modals/YearEndClosingModal';
@@ -306,6 +307,22 @@ export const SystemSettingsView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                setSection('companies');
+                setHighlightedTool(null);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                section === 'companies'
+                  ? 'bg-teal-700 text-white ring-2 ring-teal-500/30'
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-teal-500'
+              }`}
+            >
+              <Building2 className={`w-4 h-4 ${section === 'companies' ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`} />
+              <span>ملفات الشركات</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setSection('branches');
                 setHighlightedTool(null);
               }}
@@ -536,6 +553,7 @@ export const SystemSettingsView: React.FC = () => {
                       >
                         {sec.id === 'account_login' ||
                         sec.id === 'backup_restore' ||
+                        sec.id === 'companies' ||
                         sec.id === 'support' ||
                         sec.id === 'guide' ||
                         sec.id === 'admin_center' ||
@@ -603,6 +621,14 @@ export const SystemSettingsView: React.FC = () => {
             />
           ) : section === 'backup_restore' ? (
             <BackupRestorePanel
+              onNotify={showToast}
+              onSwitchSection={(secId) => {
+                setSection(secId);
+                setHighlightedTool(null);
+              }}
+            />
+          ) : section === 'companies' ? (
+            <CompanyProfilesPanel
               onNotify={showToast}
               onSwitchSection={(secId) => {
                 setSection(secId);

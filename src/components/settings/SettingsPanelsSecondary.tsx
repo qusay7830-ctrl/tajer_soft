@@ -75,6 +75,8 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
     updateCurrency,
     deleteCurrency,
     addCurrency,
+    restoreDefaultCurrencies,
+    getBackupFileName,
     openModal,
     archivedAccounts,
     rolePermissions,
@@ -183,7 +185,7 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `tajer-soft-backup-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = getBackupFileName('json');
     a.click();
     URL.revokeObjectURL(url);
     updateStoreSettings({ lastBackupDate: new Date().toLocaleString('ar-YE') });
@@ -336,13 +338,28 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
           desc="تعديل أسعار الصرف مقابل الريال اليمني، تعديل الرموز، أو فتح شاشة الصرف السريعة"
           highlighted={highlightedTool === 53}
           action={
-            <button
-              type="button"
-              onClick={() => openModal('quickExchangeRate')}
-              className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-bold cursor-pointer"
-            >
-              نافذة الصرف السريعة
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const res = restoreDefaultCurrencies();
+                  recalculateAllBalances();
+                  onNotify(res.message);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 font-bold cursor-pointer"
+                title="استعادة العملات الافتراضية ومزامنة كافة الأرصدة"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>استعادة العملات الافتراضية</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openModal('quickExchangeRate')}
+                className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-bold cursor-pointer"
+              >
+                نافذة الصرف السريعة
+              </button>
+            </div>
           }
         >
           <div className="space-y-3">
