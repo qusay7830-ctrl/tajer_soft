@@ -127,6 +127,8 @@ export const VoucherScreen: React.FC<VoucherScreenProps> = ({
     activeBranch,
     getBranchDefaultDrawerId,
     isDesktopViewportMode,
+    setViewportMode,
+    triggerWideScreenFit,
   } = useApp();
 
   const [editingJournal, setEditingJournal] = useState<JournalEntry | null>(null);
@@ -164,9 +166,14 @@ export const VoucherScreen: React.FC<VoucherScreenProps> = ({
   });
 
   useEffect(() => {
-    if (isDesktopViewportMode) {
-      setLayoutView('onyx');
-    }
+    if (isModal) return;
+    triggerWideScreenFit('vouchers');
+    // Only auto-fit when entering VoucherScreen so toggling back to 'عرض جوال' stays respected
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setLayoutView(isDesktopViewportMode ? 'onyx' : 'compact');
   }, [isDesktopViewportMode]);
 
   const [activeHeaderTab, setActiveHeaderTab] = useState<OnyxHeaderTab>('main');
@@ -1315,10 +1322,16 @@ export const VoucherScreen: React.FC<VoucherScreenProps> = ({
           <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-slate-200">
             <button
               type="button"
-              onClick={() =>
-                setLayoutView((prev) => (prev === 'onyx' ? 'compact' : 'onyx'))
-              }
-              title="التبديل بين عرض الأونكس الكامل والعرض المبسّط للجوال"
+              onClick={() => {
+                if (layoutView === 'onyx') {
+                  setViewportMode('mobile');
+                  setLayoutView('compact');
+                } else {
+                  triggerWideScreenFit('vouchers');
+                  setLayoutView('onyx');
+                }
+              }}
+              title="التبديل بين عرض الأونكس العريض (ملاءمة تلقائية) والعرض المبسّط للجوال"
               className="min-h-[28px] px-2 rounded bg-white/15 hover:bg-white/25 text-white font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               {layoutView === 'onyx' ? (

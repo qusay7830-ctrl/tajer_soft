@@ -401,11 +401,14 @@ interface AppContextType {
   // Widescreen Desktop Mode on Mobile & Zoom Controls
   viewportMode: 'mobile' | 'desktop';
   isDesktopViewportMode: boolean;
-  setViewportMode: (mode: 'mobile' | 'desktop') => void;
+  setViewportMode: (mode: 'mobile' | 'desktop', options?: { isAutoWide?: boolean }) => void;
   toggleViewportMode: () => void;
   desktopZoom: number;
   setDesktopZoom: (zoom: number) => void;
   fitDesktopViewport: () => void;
+  desktopScrollTick: number;
+  requestRtlScrollReset: () => void;
+  triggerWideScreenFit: (sourceTab?: ActiveTab) => void;
 
   // Store Settings & Branding
   storeSettings: StoreSettings;
@@ -1323,6 +1326,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsDrawerOpen(false);
       setShouldFocusMobileTree(false);
     }
+    const isOpeningWideVoucher =
+      entry.tab === 'vouchers' &&
+      (entry.subConfig?.vouchersSubView === 'new' || entry.subConfig?.vouchersSubView === 'journal');
+    if (isOpeningWideVoucher) {
+      if (viewportModeRef.current === 'mobile') {
+        autoWideSourceTabRef.current = 'vouchers';
+        setViewportModeRef.current('desktop', { isAutoWide: true });
+      } else {
+        setDesktopScrollTick((n) => n + 1);
+      }
+    } else if (
+      autoWideSourceTabRef.current &&
+      entry.tab !== autoWideSourceTabRef.current
+    ) {
+      autoWideSourceTabRef.current = null;
+      setViewportModeRef.current('mobile');
+    } else if (viewportModeRef.current === 'desktop') {
+      setDesktopScrollTick((n) => n + 1);
+    }
   };
 
   const closeWorkspaceTab = (tabId: string) => {
@@ -1343,6 +1365,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setIsDesktopTreeOpen(true);
           setShouldFocusMobileTree(true);
         }
+        if (autoWideSourceTabRef.current && fallback.tab !== autoWideSourceTabRef.current) {
+          autoWideSourceTabRef.current = null;
+          setViewportModeRef.current('mobile');
+        }
       }
       const remainingTabs = Array.from(new Set(safeNext.map((t) => t.tab)));
       setOpenTabsHistory(remainingTabs.length > 0 ? remainingTabs : ['home']);
@@ -1356,6 +1382,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveTreeNodeId('home');
     setIsDesktopTreeOpen(true);
     setShouldFocusMobileTree(true);
+    if (autoWideSourceTabRef.current) {
+      autoWideSourceTabRef.current = null;
+      setViewportModeRef.current('mobile');
+    } else if (viewportModeRef.current === 'desktop') {
+      setDesktopScrollTick((n) => n + 1);
+    }
   };
 
   const setActiveTab = (tab: ActiveTab) => {
@@ -1385,6 +1417,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsDrawerOpen(false);
       setShouldFocusMobileTree(false);
     }
+    if (autoWideSourceTabRef.current && tab !== autoWideSourceTabRef.current) {
+      autoWideSourceTabRef.current = null;
+      setViewportModeRef.current('mobile');
+    } else if (viewportModeRef.current === 'desktop') {
+      setDesktopScrollTick((n) => n + 1);
+    }
   };
 
   const closeDesktopTab = (tab: ActiveTab) => {
@@ -1406,6 +1444,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setIsDesktopTreeOpen(true);
           setShouldFocusMobileTree(true);
         }
+        if (autoWideSourceTabRef.current && nextTab !== autoWideSourceTabRef.current) {
+          autoWideSourceTabRef.current = null;
+          setViewportModeRef.current('mobile');
+        }
       }
       return next.length > 0 ? next : ['home'];
     });
@@ -1421,8 +1463,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const computeAutoDesktopZoom = (): number => {
     if (typeof window === 'undefined') return 1;
-    if (window.innerWidth >= 1280) return 1;
-    return Math.max(0.55, Math.min(1, Number(((window.innerWidth - 10) / 1320).toFixed(2))));
+    const viewportWidth =
+      window.innerWidth || document.documentElement.clientWidth || 1320;
+    if (viewportWidth >= 1320) return 1;
+    const exact = Math.floor((viewportWidth / 1320) * 1000) / 1000;
+    return Math.max(0.24, Math.min(1, exact));
   };
 
   const [viewportMode, setViewportModeState] = useState<'mobile' | 'desktop'>(() => {
@@ -1435,39 +1480,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [desktopZoom, setDesktopZoomState] = useState<number>(() => {
     try {
       const saved = parseFloat(localStorage.getItem('tajer_desktop_zoom') || '');
-      if (Number.isFinite(saved) && saved >= 0.5 && saved <= 1.5) return saved;
+      if (Number.isFinite(saved) && saved >= 0.24 && saved <= 1.5) return saved;
     } catch {
       // ignore
     }
     return computeAutoDesktopZoom();
   });
+  const [isAutoFitZoom, setIsAutoFitZoom] = useState<boolean>(true);
+  const [desktopScrollTick, setDesktopScrollTick] = useState<number>(0);
 
-  const setViewportMode = useCallback((mode: 'mobile' | 'desktop') => {
-    setViewportModeState(mode);
-    try {
-      localStorage.setItem('tajer_viewport_mode', mode);
-    } catch {
-      // ignore
-    }
-    if (mode === 'desktop') {
-      setIsDrawerOpen(false);
-      try {
-        if (!localStorage.getItem('tajer_desktop_zoom')) {
-          setDesktopZoomState(computeAutoDesktopZoom());
-        }
-      } catch {
-        setDesktopZoomState(computeAutoDesktopZoom());
-      }
-    }
+  const viewportModeRef = useRef<'mobile' | 'desktop'>(viewportMode);
+  viewportModeRef.current = viewportMode;
+  const autoWideSourceTabRef = useRef<ActiveTab | null>(null);
+
+  const requestRtlScrollReset = useCallback(() => {
+    setDesktopScrollTick((n) => n + 1);
   }, []);
+
+  const setViewportMode = useCallback(
+    (mode: 'mobile' | 'desktop', options?: { isAutoWide?: boolean }) => {
+      viewportModeRef.current = mode;
+      setViewportModeState(mode);
+      try {
+        localStorage.setItem('tajer_viewport_mode', mode);
+      } catch {
+        // ignore
+      }
+      if (mode === 'desktop') {
+        if (!options?.isAutoWide) {
+          autoWideSourceTabRef.current = null;
+        }
+        setIsDrawerOpen(false);
+        const fit = computeAutoDesktopZoom();
+        setDesktopZoomState(fit);
+        setIsAutoFitZoom(true);
+        try {
+          localStorage.setItem('tajer_desktop_zoom', String(fit));
+        } catch {
+          // ignore
+        }
+        setDesktopScrollTick((n) => n + 1);
+      } else {
+        autoWideSourceTabRef.current = null;
+      }
+    },
+    []
+  );
+
+  const setViewportModeRef = useRef(setViewportMode);
+  setViewportModeRef.current = setViewportMode;
+
+  const triggerWideScreenFit = useCallback(
+    (sourceTab?: ActiveTab) => {
+      if (viewportModeRef.current === 'mobile') {
+        if (sourceTab) {
+          autoWideSourceTabRef.current = sourceTab;
+        }
+        setViewportMode('desktop', { isAutoWide: Boolean(sourceTab) });
+      } else {
+        const fit = computeAutoDesktopZoom();
+        setDesktopZoomState(fit);
+        setIsAutoFitZoom(true);
+        setDesktopScrollTick((n) => n + 1);
+      }
+    },
+    [setViewportMode]
+  );
 
   const toggleViewportMode = useCallback(() => {
     setViewportMode(viewportMode === 'desktop' ? 'mobile' : 'desktop');
   }, [viewportMode, setViewportMode]);
 
   const setDesktopZoom = useCallback((nextZoom: number) => {
-    const clamped = Math.max(0.5, Math.min(1.5, Math.round(nextZoom * 100) / 100));
+    const clamped = Math.max(0.24, Math.min(1.5, Math.round(nextZoom * 1000) / 1000));
     setDesktopZoomState(clamped);
+    setIsAutoFitZoom(false);
     try {
       localStorage.setItem('tajer_desktop_zoom', String(clamped));
     } catch {
@@ -1477,10 +1564,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const fitDesktopViewport = useCallback(() => {
     const fit = computeAutoDesktopZoom();
-    setDesktopZoom(fit);
-  }, [setDesktopZoom]);
+    setDesktopZoomState(fit);
+    setIsAutoFitZoom(true);
+    try {
+      localStorage.setItem('tajer_desktop_zoom', String(fit));
+    } catch {
+      // ignore
+    }
+    setDesktopScrollTick((n) => n + 1);
+  }, []);
 
   const isDesktopViewportMode = viewportMode === 'desktop';
+
+  useEffect(() => {
+    if (!isDesktopViewportMode || !isAutoFitZoom) return;
+    const onResize = () => {
+      const fit = computeAutoDesktopZoom();
+      setDesktopZoomState(fit);
+      setDesktopScrollTick((n) => n + 1);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, [isDesktopViewportMode, isAutoFitZoom]);
 
   useEffect(() => {
     setIsReadingMode(false);
@@ -13978,6 +14087,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         desktopZoom,
         setDesktopZoom,
         fitDesktopViewport,
+        desktopScrollTick,
+        requestRtlScrollReset,
+        triggerWideScreenFit,
         storeSettings,
         updateStoreSettings,
         negativeStockWarning,

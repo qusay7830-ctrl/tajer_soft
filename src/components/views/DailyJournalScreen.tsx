@@ -82,7 +82,13 @@ export const DailyJournalScreen: React.FC = () => {
     costCenters,
     branches,
     activeBranch,
+    triggerWideScreenFit,
   } = useApp();
+
+  useEffect(() => {
+    triggerWideScreenFit('vouchers');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const manualAndAllEntries = useMemo(() => [...journalEntries], [journalEntries]);
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);

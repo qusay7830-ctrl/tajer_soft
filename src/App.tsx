@@ -560,6 +560,8 @@ const AppShell: React.FC = () => {
     desktopZoom,
     setDesktopZoom,
     fitDesktopViewport,
+    desktopScrollTick,
+    activeTab,
     storeSettings,
     currentRolePermissions,
     isAppLocked,
@@ -568,6 +570,22 @@ const AppShell: React.FC = () => {
     setActiveTab,
   } = useApp();
   const [windowBlurred, setWindowBlurred] = React.useState(false);
+  const desktopScrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Anchor RTL horizontal scrolling to the far right edge when activating Widescreen or Fit-to-Screen
+  useEffect(() => {
+    if (!isDesktopViewportMode || isReadingMode) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = desktopScrollContainerRef.current;
+      if (!el) return;
+      el.scrollLeft = 0;
+      if (el.scrollLeft > 0 && el.scrollWidth > el.clientWidth) {
+        // Legacy WebKit fallback where RTL rightmost position is max scrollLeft
+        el.scrollLeft = el.scrollWidth - el.clientWidth;
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isDesktopViewportMode, isReadingMode, desktopScrollTick, activeTab]);
 
   // Computer ERP Global Function-Key Shortcuts (F2 - F9)
   useEffect(() => {
@@ -672,8 +690,10 @@ const AppShell: React.FC = () => {
             <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-800 overflow-hidden">
               <button
                 type="button"
-                onClick={() => setDesktopZoom(desktopZoom - 0.1)}
-                disabled={desktopZoom <= 0.55}
+                onClick={() =>
+                  setDesktopZoom(desktopZoom - (desktopZoom <= 0.5 ? 0.05 : 0.1))
+                }
+                disabled={desktopZoom <= 0.25}
                 title="تصغير العرض"
                 aria-label="تصغير العرض"
                 className="min-h-[32px] px-2 flex items-center justify-center hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
@@ -690,7 +710,9 @@ const AppShell: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setDesktopZoom(desktopZoom + 0.1)}
+                onClick={() =>
+                  setDesktopZoom(desktopZoom + (desktopZoom < 0.5 ? 0.05 : 0.1))
+                }
                 disabled={desktopZoom >= 1.45}
                 title="تكبير العرض"
                 aria-label="تكبير العرض"
@@ -723,6 +745,8 @@ const AppShell: React.FC = () => {
       )}
 
       <div
+        ref={desktopScrollContainerRef}
+        dir="rtl"
         className={
           isDesktopViewportMode && !isReadingMode
             ? 'w-full overflow-x-auto overflow-y-auto touch-pan-x touch-pan-y'
