@@ -1,26 +1,21 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ShoppingBag,
   Warehouse,
-  Users,
   Wallet,
   BarChart3,
   Settings,
   ChevronLeft,
   PackagePlus,
   Store,
-  Cloud,
   Sparkles,
   MonitorSmartphone,
   ShieldCheck,
   Briefcase,
-  FolderTree,
-  ChevronDown,
-  ChevronUp,
   Truck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { OnyxTreeMenu } from './OnyxTreeMenu';
+import { OnyxMainPortal } from './OnyxMainPortal';
 
 export const HomeMenuHub: React.FC = () => {
   const {
@@ -36,9 +31,8 @@ export const HomeMenuHub: React.FC = () => {
     firebaseUser,
     loadDemoData,
     setActiveTab,
+    isDesktopViewportMode,
   } = useApp();
-
-  const [mobileTreeExpanded, setMobileTreeExpanded] = useState(true);
 
   const isCleanSlate =
     warehouses.length === 0 &&
@@ -373,35 +367,9 @@ export const HomeMenuHub: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 animate-in fade-in duration-200">
-      {/* ترويسة الترحيب السريع */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            {storeSettings.storeName || 'تاجر سوفت'}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            اختر الشاشة المطلوبة من القائمة الشجرية المتدرجة أو من الفروع الرئيسية أدناه
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            openWorkspaceNode({
-              id: 'setup:backup',
-              label: 'النسخ الاحتياطي',
-              tab: 'settings',
-              treeNodeId: 'setup:backup',
-              subConfig: { settingsSection: 'backup_restore' },
-            })
-          }
-          className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-teal-500 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
-        >
-          <Cloud className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-          <span>{firebaseUser ? 'النسخ الاحتياطي السحابي' : 'النسخ الاحتياطي'}</span>
-        </button>
-      </div>
+    <div className="max-w-full mx-auto space-y-5 animate-in fade-in duration-200">
+      {/* بوابة الدخول والواجهة الرئيسية بنمط الأونكس (TAJER SOFT) */}
+      <OnyxMainPortal />
 
       {/* بطاقة البداية النظيفة (Clean Slate) */}
       {isCleanSlate && storeSettings.showWelcomeBanner !== false && (
@@ -446,42 +414,14 @@ export const HomeMenuHub: React.FC = () => {
         </section>
       )}
 
-      {/* القائمة الشجرية المتفاعلة للجوال والتابلت (تطوي وتفتح بسهولة وتختفي تلقائياً عند فتح أي شاشة) */}
-      <section
-        aria-label="القائمة الشجرية للجوال"
-        className="lg:hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
-      >
-        <button
-          type="button"
-          onClick={() => setMobileTreeExpanded((prev) => !prev)}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/90 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-            <FolderTree className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>الشجرة المحاسبية والتشغيلية</span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 dark:text-teal-300">
-            <span>{mobileTreeExpanded ? 'طي الشجرة' : 'عرض الشجرة'}</span>
-            {mobileTreeExpanded ? (
-              <ChevronUp className="w-4 h-4" />
-            ) : (
-              <ChevronDown className="w-4 h-4" />
-            )}
-          </span>
-        </button>
-
-        {mobileTreeExpanded && (
-          <div className="max-h-[70vh] overflow-y-auto">
-            <OnyxTreeMenu
-              compactHeader
-              onAfterSelect={() => setMobileTreeExpanded(false)}
-            />
-          </div>
-        )}
-      </section>
-
       {/* بطاقات الفروع الرئيسية الـ 6 (للكمبيوتر والوصول البصري السريع) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div
+        className={`grid gap-4 ${
+          isDesktopViewportMode
+            ? 'grid-cols-3'
+            : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+        }`}
+      >
         {branchCards.map((card) => {
           const Icon = card.icon;
           return (

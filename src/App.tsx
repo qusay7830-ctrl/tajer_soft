@@ -6,6 +6,11 @@ import {
   Printer,
   WifiOff,
   RefreshCw,
+  ZoomIn,
+  ZoomOut,
+  Smartphone,
+  Maximize2,
+  Monitor,
 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
@@ -550,6 +555,11 @@ const ModalsHost: React.FC = () => {
 const AppShell: React.FC = () => {
   const {
     isReadingMode,
+    isDesktopViewportMode,
+    setViewportMode,
+    desktopZoom,
+    setDesktopZoom,
+    fitDesktopViewport,
     storeSettings,
     currentRolePermissions,
     isAppLocked,
@@ -642,17 +652,101 @@ const AppShell: React.FC = () => {
           : 'bg-slate-100/70 dark:bg-slate-950 text-slate-900 dark:text-slate-100'
       }`}
     >
-      <div className="print-app-shell">
-        {!isReadingMode && <Header />}
-        {!isReadingMode && <Drawer />}
-        <div className="flex min-h-[calc(100vh-3.5rem)]">
-          {!isReadingMode && <DesktopSidebar />}
-          <div className="flex-1 min-w-0 flex flex-col">
-            {!isReadingMode && <DesktopCommandStrip />}
-            <MainContent />
+      {/* Widescreen Desktop Mode Sticky Control Strip (Zoom & Quick Switch Back to Mobile) */}
+      {isDesktopViewportMode && !isReadingMode && (
+        <div
+          dir="rtl"
+          className="sticky top-0 z-50 bg-slate-900 text-slate-100 border-b border-slate-700 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden"
+        >
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-300 whitespace-nowrap">
+              <Monitor className="w-3.5 h-3.5 shrink-0" />
+              <span>وضع الشاشة العريضة (كمبيوتر 1320px)</span>
+            </span>
+            <span className="hidden sm:inline text-[11px] text-slate-400">
+              اسحب أفقياً أو كبّر بالإصبعين لتصفح الأعمدة الكاملة
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-800 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setDesktopZoom(desktopZoom - 0.1)}
+                disabled={desktopZoom <= 0.55}
+                title="تصغير العرض"
+                aria-label="تصغير العرض"
+                className="min-h-[32px] px-2 flex items-center justify-center hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopZoom(1)}
+                title="إعادة الحجم إلى 100%"
+                className="min-h-[32px] px-2 font-mono text-[11px] font-bold tabular-nums hover:bg-slate-700 border-x border-slate-700 cursor-pointer"
+              >
+                {Math.round(desktopZoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopZoom(desktopZoom + 0.1)}
+                disabled={desktopZoom >= 1.45}
+                title="تكبير العرض"
+                aria-label="تكبير العرض"
+                className="min-h-[32px] px-2 flex items-center justify-center hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={fitDesktopViewport}
+              title="ملاءمة الشاشة العريضة تلقائياً مع عرض جهازك"
+              className="min-h-[32px] px-2.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Maximize2 className="w-3 h-3 text-amber-300 shrink-0" />
+              <span>ملاءمة</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewportMode('mobile')}
+              className="min-h-[32px] px-2.5 rounded-lg bg-[#0E5A44] hover:bg-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              <span>عرض جوال</span>
+            </button>
           </div>
         </div>
-        {!isReadingMode && <FooterNav />}
+      )}
+
+      <div
+        className={
+          isDesktopViewportMode && !isReadingMode
+            ? 'w-full overflow-x-auto overflow-y-auto touch-pan-x touch-pan-y'
+            : ''
+        }
+        style={isDesktopViewportMode && !isReadingMode ? { WebkitOverflowScrolling: 'touch' } : undefined}
+      >
+        <div
+          className={`print-app-shell ${
+            isDesktopViewportMode && !isReadingMode ? 'min-w-[1320px] w-full' : ''
+          }`}
+          style={isDesktopViewportMode && !isReadingMode ? { zoom: desktopZoom } : undefined}
+        >
+          {!isReadingMode && <Header />}
+          {!isReadingMode && <Drawer />}
+          <div className="flex min-h-[calc(100vh-3.5rem)]">
+            {!isReadingMode && <DesktopSidebar />}
+            <div className="flex-1 min-w-0 flex flex-col">
+              {!isReadingMode && <DesktopCommandStrip />}
+              <MainContent />
+            </div>
+          </div>
+          {!isReadingMode && <FooterNav />}
+        </div>
       </div>
 
       {/* Modals */}

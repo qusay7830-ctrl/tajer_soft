@@ -9,7 +9,9 @@ import {
 import { useApp } from '../context/AppContext';
 
 export const FooterNav: React.FC = () => {
-  const { activeTab, openWorkspaceNode } = useApp();
+  const { activeTab, openWorkspaceNode, isDesktopViewportMode } = useApp();
+
+  if (isDesktopViewportMode) return null;
 
   const isVouchersOrAccounts =
     activeTab === 'vouchers' ||

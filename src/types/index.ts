@@ -171,10 +171,17 @@ export type VoucherType = 'receipt' | 'payment'; // قبض (Receipt) أو صرف
 export interface VoucherEntryLine {
   id: string;
   accountId: string;
+  accountCode?: string;
   accountName: string;
+  analyticalAccount?: string;
   amount: number;
+  debit?: number;
+  credit?: number;
   currency: 'يمني' | 'دولار' | 'سعودي';
   notes?: string;
+  referenceNumber?: string;
+  costCenterId?: string;
+  costCenterName?: string;
   attachmentName?: string;
   attachmentData?: string; // base64 or placeholder preview
 }

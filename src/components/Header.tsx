@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Menu,
   Search,
   ShieldAlert,
   User,
@@ -18,6 +17,9 @@ import {
   Bell,
   Briefcase,
   CheckCheck,
+  Monitor,
+  Smartphone,
+  FolderTree,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CurrencyCode } from '../types';
@@ -68,6 +70,10 @@ export const Header: React.FC = () => {
     companies,
     activeCompany,
     switchCompanyProfile,
+    isDesktopViewportMode,
+    toggleViewportMode,
+    isDesktopTreeOpen,
+    toggleDesktopTree,
   } = useApp();
 
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
@@ -103,11 +109,22 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink-0 sm:shrink">
           <button
             type="button"
-            onClick={() => setIsDrawerOpen(true)}
-            aria-label="فتح القائمة الشجرية"
-            className="lg:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            onClick={() => {
+              if (
+                isDesktopViewportMode ||
+                (typeof window !== 'undefined' && window.innerWidth >= 1024)
+              ) {
+                toggleDesktopTree();
+              } else {
+                setIsDrawerOpen(true);
+              }
+            }}
+            aria-label={isDesktopTreeOpen ? 'إخفاء الشجرة' : 'إظهار الشجرة'}
+            title="إظهار / إخفاء شجرة الأنظمة والوحدات"
+            className="min-h-[38px] px-2 flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-[#0E5A44] hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0 text-xs font-bold"
           >
-            <Menu className="w-5 h-5" />
+            <FolderTree className="w-4 h-4 text-[#0E5A44] dark:text-emerald-400 shrink-0" />
+            <span className="hidden sm:inline">الشجرة</span>
           </button>
 
           <button
@@ -541,8 +558,43 @@ export const Header: React.FC = () => {
             <span className="hidden lg:inline">{syncStatusLabel}</span>
           </button>
 
-          {/* Desktop-Only Utilities (Hidden on Mobile so Header never crowds) */}
-          <div className="hidden md:flex items-center gap-1.5 shrink-0">
+          {/* 5. Quick Widescreen Desktop / Mobile View Toggle */}
+          <button
+            type="button"
+            onClick={toggleViewportMode}
+            title={
+              isDesktopViewportMode
+                ? 'العودة إلى عرض الجوال القياسي'
+                : 'تفعيل عرض كمبيوتر / شاشة عريضة'
+            }
+            aria-label={
+              isDesktopViewportMode ? 'عرض جوال' : 'عرض كمبيوتر / شاشة عريضة'
+            }
+            className={`inline-flex items-center gap-1 px-2 h-9 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              isDesktopViewportMode
+                ? 'border-emerald-700 bg-[#0E5A44] text-white hover:bg-emerald-800'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-emerald-700'
+            }`}
+          >
+            {isDesktopViewportMode ? (
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Monitor className="w-3.5 h-3.5 text-[#0E5A44] dark:text-emerald-400 shrink-0" />
+            )}
+            <span className="hidden sm:inline">
+              {isDesktopViewportMode ? 'عرض جوال' : 'عرض كمبيوتر / شاشة عريضة'}
+            </span>
+            <span className="sm:hidden">
+              {isDesktopViewportMode ? 'عرض جوال' : 'شاشة عريضة'}
+            </span>
+          </button>
+
+          {/* Desktop-Only Utilities (Also shown when Widescreen Desktop Mode is enabled) */}
+          <div
+            className={`${
+              isDesktopViewportMode ? 'flex' : 'hidden md:flex'
+            } items-center gap-1.5 shrink-0`}
+          >
             <PWAInstallButton />
 
             <button

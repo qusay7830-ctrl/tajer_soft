@@ -103,11 +103,13 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
 
   const [treeSearch, setTreeSearch] = useState('');
   const [expandedBranches, setExpandedBranches] = useState<Record<string, boolean>>({
-    setup: true,
+    setup: false,
+    admin: false,
     finance: true,
-    warehouse: false,
-    purchases: false,
+    warehouse: true,
     sales: true,
+    purchases: false,
+    treasury: false,
     reports: false,
     extras: false,
   });
@@ -123,13 +125,12 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
     () => [
       {
         id: 'setup',
-        label: 'تهيئة النظام والإعدادات',
+        label: 'تهيئة النظام',
         icon: Settings,
-        defaultExpanded: true,
         children: [
           {
             id: 'setup:identity',
-            label: 'بيانات النشاط',
+            label: 'بيانات النشاط والهوية الضريبية',
             icon: Store,
             entry: {
               id: 'setup:identity',
@@ -140,7 +141,7 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
           },
           {
             id: 'setup:currencies',
-            label: 'العملات وأسعار الصرف: يمني/سعودي/دولار',
+            label: 'العملات وأسعار الصرف (يمني/سعودي/دولار)',
             icon: Coins,
             entry: {
               id: 'setup:currencies',
@@ -158,20 +159,8 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
             },
           },
           {
-            id: 'setup:users',
-            label: 'المستخدمين والصلاحيات',
-            icon: UserCog,
-            entry: {
-              id: 'setup:users',
-              label: 'المستخدمون والصلاحيات',
-              tab: 'settings',
-              treeNodeId: 'setup:users',
-              subConfig: { settingsSection: 'admin_center' },
-            },
-          },
-          {
             id: 'setup:branches',
-            label: 'إدارة الفروع والربط السحابي (فرع 1 / فرع 2)',
+            label: 'إدارة الفروع والربط السحابي',
             icon: Building2,
             count: appBranches.length,
             entry: {
@@ -180,6 +169,37 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
               tab: 'settings',
               treeNodeId: 'setup:branches',
               subConfig: { settingsSection: 'branches' },
+            },
+          },
+          {
+            id: 'setup:printing',
+            label: 'تنسيق الطباعة والمشاركة (80mm / A4)',
+            icon: FileSpreadsheet,
+            entry: {
+              id: 'setup:printing',
+              label: 'تنسيق الطباعة والمشاركة',
+              tab: 'settings',
+              treeNodeId: 'setup:printing',
+              subConfig: { settingsSection: 'printing' },
+            },
+          },
+        ],
+      },
+      {
+        id: 'admin',
+        label: 'إدارة النظام',
+        icon: UserCog,
+        children: [
+          {
+            id: 'setup:users',
+            label: 'المستخدمون والصلاحيات',
+            icon: UserCog,
+            entry: {
+              id: 'setup:users',
+              label: 'المستخدمون والصلاحيات',
+              tab: 'settings',
+              treeNodeId: 'setup:users',
+              subConfig: { settingsSection: 'admin_center' },
             },
           },
           {
@@ -196,39 +216,15 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
             },
           },
           {
-            id: 'setup:backup',
-            label: 'النسخ الاحتياطي',
-            icon: ArchiveRestore,
+            id: 'setup:companies',
+            label: 'إدارة ملفات الشركات المتعددة',
+            icon: Briefcase,
             entry: {
-              id: 'setup:backup',
-              label: 'النسخ الاحتياطي',
+              id: 'setup:companies',
+              label: 'ملفات الشركات',
               tab: 'settings',
-              treeNodeId: 'setup:backup',
-              subConfig: { settingsSection: 'backup_restore' },
-            },
-          },
-          {
-            id: 'setup:network',
-            label: 'الشبكة والواي فاي والاشتراكات',
-            icon: Wifi,
-            entry: {
-              id: 'setup:network',
-              label: 'الشبكة والاشتراكات',
-              tab: 'settings',
-              treeNodeId: 'setup:network',
-              subConfig: { settingsSection: 'network_subscriptions' },
-            },
-          },
-          {
-            id: 'setup:printing',
-            label: 'تنسيق الطباعة والمشاركة (80mm / A4)',
-            icon: FileSpreadsheet,
-            entry: {
-              id: 'setup:printing',
-              label: 'تنسيق الطباعة والمشاركة',
-              tab: 'settings',
-              treeNodeId: 'setup:printing',
-              subConfig: { settingsSection: 'printing' },
+              treeNodeId: 'setup:companies',
+              subConfig: { settingsSection: 'companies' },
             },
           },
           {
@@ -247,50 +243,13 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
       },
       {
         id: 'finance',
-        label: 'الحسابات والصناديق',
-        icon: Wallet,
+        label: 'أنظمة الحسابات',
+        icon: BookOpen,
         defaultExpanded: true,
         children: [
           {
-            id: 'finance:drawers',
-            label: 'الصناديق وحسابات الصرافة',
-            icon: Wallet,
-            count: cashDrawers.length,
-            entry: {
-              id: 'finance:drawers',
-              label: 'الصناديق وحسابات الصرافة',
-              tab: 'cash_closure',
-              treeNodeId: 'finance:drawers',
-              subConfig: { cashClosureFocus: 'drawers' },
-            },
-          },
-          {
-            id: 'finance:transfers',
-            label: 'التحويل بين الصناديق والحسابات',
-            icon: ArrowRightLeft,
-            entry: {
-              id: 'finance:transfers',
-              label: 'التحويل بين الصناديق والحسابات',
-              tab: 'vouchers',
-              treeNodeId: 'finance:transfers',
-              subConfig: { vouchersSubView: 'transfer' },
-            },
-          },
-          {
-            id: 'finance:receipt',
-            label: 'سند القبض',
-            icon: ArrowDownLeft,
-            entry: {
-              id: 'finance:receipt',
-              label: 'سند القبض',
-              tab: 'vouchers',
-              treeNodeId: 'finance:receipt',
-              subConfig: { vouchersSubView: 'new', vouchersType: 'receipt' },
-            },
-          },
-          {
             id: 'finance:payment',
-            label: 'سند الصرف',
+            label: 'سندات الصرف',
             icon: ArrowUpRight,
             entry: {
               id: 'finance:payment',
@@ -301,20 +260,20 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
             },
           },
           {
-            id: 'finance:expenses',
-            label: 'المصروفات التشغيلية',
-            icon: Receipt,
+            id: 'finance:receipt',
+            label: 'سندات القبض',
+            icon: ArrowDownLeft,
             entry: {
-              id: 'finance:expenses',
-              label: 'المصروفات التشغيلية',
+              id: 'finance:receipt',
+              label: 'سند القبض',
               tab: 'vouchers',
-              treeNodeId: 'finance:expenses',
-              subConfig: { vouchersSubView: 'expenses' },
+              treeNodeId: 'finance:receipt',
+              subConfig: { vouchersSubView: 'new', vouchersType: 'receipt' },
             },
           },
           {
             id: 'finance:journal_voucher',
-            label: 'سند قيد يومي',
+            label: 'قيود اليومية',
             icon: Scale,
             entry: {
               id: 'finance:journal_voucher',
@@ -322,31 +281,6 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
               tab: 'vouchers',
               treeNodeId: 'finance:journal_voucher',
               subConfig: { vouchersSubView: 'journal' },
-            },
-          },
-          {
-            id: 'finance:closure',
-            label: 'إغلاق اليومية',
-            icon: Lock,
-            entry: {
-              id: 'finance:closure',
-              label: 'إغلاق اليومية',
-              tab: 'cash_closure',
-              treeNodeId: 'finance:closure',
-              subConfig: { cashClosureFocus: 'closure' },
-            },
-          },
-          {
-            id: 'finance:archive',
-            label: 'أرشيف السندات',
-            icon: Layers,
-            count: vouchers.length,
-            entry: {
-              id: 'finance:archive',
-              label: 'أرشيف السندات',
-              tab: 'vouchers',
-              treeNodeId: 'finance:archive',
-              subConfig: { vouchersSubView: 'archive' },
             },
           },
           {
@@ -473,9 +407,59 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
       },
       {
         id: 'warehouse',
-        label: 'المخازن والأصناف',
+        label: 'أنظمة إدارة المخازن',
         icon: Warehouse,
+        defaultExpanded: true,
         children: [
+          {
+            id: 'warehouse:stock_in',
+            label: 'توريد مخزني',
+            icon: Package,
+            entry: {
+              id: 'warehouse:stock_in',
+              label: 'توريد مخزني',
+              tab: 'warehouse',
+              treeNodeId: 'warehouse:stock_in',
+              subConfig: { warehouseSubTab: 'adjustments', stockAdjustmentMode: 'audit_variance' },
+            },
+          },
+          {
+            id: 'warehouse:transfers',
+            label: 'صرف مخزني / تحويل مخزني',
+            icon: ArrowRightLeft,
+            entry: {
+              id: 'warehouse:transfers',
+              label: 'صرف وتحويل مخزني',
+              tab: 'warehouse',
+              treeNodeId: 'warehouse:transfers',
+              subConfig: { warehouseSubTab: 'transfers' },
+            },
+          },
+          {
+            id: 'warehouse:audit_alerts',
+            label: 'جرد المخازن',
+            icon: ClipboardCheck,
+            entry: {
+              id: 'warehouse:audit_alerts',
+              label: 'جرد المخازن',
+              tab: 'warehouse',
+              treeNodeId: 'warehouse:audit_alerts',
+              subConfig: { warehouseSubTab: 'audit' },
+            },
+            quickAction: {
+              label: 'التنبيهات',
+              onClick: () => {
+                openWorkspaceNode({
+                  id: 'warehouse:alerts',
+                  label: 'تنبيهات النواقص والصلاحية',
+                  tab: 'warehouse',
+                  treeNodeId: 'warehouse:alerts',
+                  subConfig: { warehouseSubTab: 'alerts' },
+                });
+                onAfterSelect?.();
+              },
+            },
+          },
           {
             id: 'warehouse:warehouses',
             label: 'المخازن',
@@ -522,45 +506,8 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
             },
           },
           {
-            id: 'warehouse:transfers',
-            label: 'التحويل المخزني',
-            icon: ArrowRightLeft,
-            entry: {
-              id: 'warehouse:transfers',
-              label: 'التحويل المخزني',
-              tab: 'warehouse',
-              treeNodeId: 'warehouse:transfers',
-              subConfig: { warehouseSubTab: 'transfers' },
-            },
-          },
-          {
-            id: 'warehouse:audit_alerts',
-            label: 'الجرد الفعلي وتنبيهات النواقص والصلاحية',
-            icon: ClipboardCheck,
-            entry: {
-              id: 'warehouse:audit_alerts',
-              label: 'الجرد الفعلي',
-              tab: 'warehouse',
-              treeNodeId: 'warehouse:audit_alerts',
-              subConfig: { warehouseSubTab: 'audit' },
-            },
-            quickAction: {
-              label: 'التنبيهات',
-              onClick: () => {
-                openWorkspaceNode({
-                  id: 'warehouse:alerts',
-                  label: 'تنبيهات النواقص والصلاحية',
-                  tab: 'warehouse',
-                  treeNodeId: 'warehouse:alerts',
-                  subConfig: { warehouseSubTab: 'alerts' },
-                });
-                onAfterSelect?.();
-              },
-            },
-          },
-          {
             id: 'warehouse:alerts',
-            label: 'شاشة تنبيهات النواقص والصلاحية',
+            label: 'تنبيهات النواقص والصلاحية',
             icon: Bell,
             entry: {
               id: 'warehouse:alerts',
@@ -572,7 +519,7 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
           },
           {
             id: 'warehouse:adjustments',
-            label: 'سند تسوية مخزنية (جرد / زيادة ونقص)',
+            label: 'سند تسوية مخزنية (زيادة ونقص)',
             icon: SlidersHorizontal,
             count: stockAdjustmentVouchers.length > 0 ? stockAdjustmentVouchers.length : undefined,
             entry: {
@@ -611,97 +558,49 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
         ],
       },
       {
-        id: 'purchases',
-        label: 'الموردون والمشتريات',
-        icon: Truck,
-        children: [
-          {
-            id: 'purchases:suppliers',
-            label: 'دليل الموردين',
-            icon: Truck,
-            count: supplierCount,
-            entry: {
-              id: 'purchases:suppliers',
-              label: 'دليل الموردين',
-              tab: 'accounts',
-              treeNodeId: 'purchases:suppliers',
-              subConfig: { accountsMode: 'simple', accountsPartyTab: 'supplier' },
-            },
-          },
-          {
-            id: 'purchases:supplier_statement',
-            label: 'كشف حساب المورد',
-            icon: BookOpen,
-            entry: {
-              id: 'purchases:supplier_statement',
-              label: 'كشف حساب المورد',
-              tab: 'reports',
-              treeNodeId: 'purchases:supplier_statement',
-              subConfig: { reportsView: 'party_statement', reportsPartyType: 'supplier' },
-            },
-          },
-          {
-            id: 'purchases:new',
-            label: 'فاتورة المشتريات',
-            icon: ShoppingCart,
-            count: purchaseCount,
-            entry: {
-              id: 'purchases:new',
-              label: 'فاتورة المشتريات',
-              tab: 'purchases',
-              treeNodeId: 'purchases:new',
-              subConfig: { purchaseSubView: 'new' },
-            },
-          },
-          {
-            id: 'purchases:list',
-            label: 'سجل المشتريات وعروض الأسعار',
-            icon: Layers,
-            entry: {
-              id: 'purchases:list',
-              label: 'سجل المشتريات',
-              tab: 'purchases',
-              treeNodeId: 'purchases:list',
-              subConfig: { purchaseSubView: 'list' },
-            },
-          },
-          {
-            id: 'purchases:return',
-            label: 'مردود المشتريات',
-            icon: RotateCcw,
-            count: purchaseReturnCount > 0 ? purchaseReturnCount : undefined,
-            entry: {
-              id: 'purchases:return',
-              label: 'مردود المشتريات',
-              tab: 'purchases',
-              treeNodeId: 'purchases:return',
-              subConfig: { purchaseSubView: 'return' },
-            },
-          },
-          {
-            id: 'purchases:debit_credit_note',
-            label: 'إشعار خصم / إضافة مورد',
-            icon: FileSpreadsheet,
-            entry: {
-              id: 'purchases:debit_credit_note',
-              label: 'إشعار مدين/دائن للمورد',
-              tab: 'vouchers',
-              treeNodeId: 'purchases:debit_credit_note',
-              subConfig: {
-                vouchersSubView: 'debit_credit_note',
-                debitCreditPartyType: 'supplier',
-                debitCreditNoteType: 'debit_note',
-              },
-            },
-          },
-        ],
-      },
-      {
         id: 'sales',
-        label: 'العملاء والمبيعات',
+        label: 'أنظمة المبيعات والعملاء',
         icon: ShoppingBag,
         defaultExpanded: true,
         children: [
+          {
+            id: 'sales:new',
+            label: 'فواتير المبيعات',
+            icon: ShoppingBag,
+            count: salesCount,
+            entry: {
+              id: 'sales:new',
+              label: 'فواتير المبيعات',
+              tab: 'sales',
+              treeNodeId: 'sales:new',
+              subConfig: { salesSubView: 'new' },
+            },
+          },
+          {
+            id: 'sales:return',
+            label: 'مردودات المبيعات',
+            icon: RotateCcw,
+            count: salesReturnCount > 0 ? salesReturnCount : undefined,
+            entry: {
+              id: 'sales:return',
+              label: 'مردود المبيعات',
+              tab: 'sales',
+              treeNodeId: 'sales:return',
+              subConfig: { salesSubView: 'return' },
+            },
+          },
+          {
+            id: 'sales:list',
+            label: 'سجل فواتير المبيعات',
+            icon: Layers,
+            entry: {
+              id: 'sales:list',
+              label: 'سجل فواتير المبيعات',
+              tab: 'sales',
+              treeNodeId: 'sales:list',
+              subConfig: { salesSubView: 'list' },
+            },
+          },
           {
             id: 'sales:customers',
             label: 'دليل العملاء والمديونيات',
@@ -725,44 +624,6 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
               tab: 'reports',
               treeNodeId: 'sales:customer_statement',
               subConfig: { reportsView: 'party_statement', reportsPartyType: 'customer' },
-            },
-          },
-          {
-            id: 'sales:new',
-            label: 'فواتير المبيعات',
-            icon: ShoppingBag,
-            count: salesCount,
-            entry: {
-              id: 'sales:new',
-              label: 'فواتير المبيعات',
-              tab: 'sales',
-              treeNodeId: 'sales:new',
-              subConfig: { salesSubView: 'new' },
-            },
-          },
-          {
-            id: 'sales:list',
-            label: 'سجل فواتير المبيعات',
-            icon: Layers,
-            entry: {
-              id: 'sales:list',
-              label: 'سجل فواتير المبيعات',
-              tab: 'sales',
-              treeNodeId: 'sales:list',
-              subConfig: { salesSubView: 'list' },
-            },
-          },
-          {
-            id: 'sales:return',
-            label: 'مردود المبيعات',
-            icon: RotateCcw,
-            count: salesReturnCount > 0 ? salesReturnCount : undefined,
-            entry: {
-              id: 'sales:return',
-              label: 'مردود المبيعات',
-              tab: 'sales',
-              treeNodeId: 'sales:return',
-              subConfig: { salesSubView: 'return' },
             },
           },
           {
@@ -807,8 +668,163 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
         ],
       },
       {
+        id: 'purchases',
+        label: 'أنظمة المشتريات والموردين',
+        icon: Truck,
+        children: [
+          {
+            id: 'purchases:new',
+            label: 'فواتير المشتريات',
+            icon: ShoppingCart,
+            count: purchaseCount,
+            entry: {
+              id: 'purchases:new',
+              label: 'فاتورة المشتريات',
+              tab: 'purchases',
+              treeNodeId: 'purchases:new',
+              subConfig: { purchaseSubView: 'new' },
+            },
+          },
+          {
+            id: 'purchases:return',
+            label: 'مردودات المشتريات',
+            icon: RotateCcw,
+            count: purchaseReturnCount > 0 ? purchaseReturnCount : undefined,
+            entry: {
+              id: 'purchases:return',
+              label: 'مردود المشتريات',
+              tab: 'purchases',
+              treeNodeId: 'purchases:return',
+              subConfig: { purchaseSubView: 'return' },
+            },
+          },
+          {
+            id: 'purchases:suppliers',
+            label: 'دليل الموردين',
+            icon: Truck,
+            count: supplierCount,
+            entry: {
+              id: 'purchases:suppliers',
+              label: 'دليل الموردين',
+              tab: 'accounts',
+              treeNodeId: 'purchases:suppliers',
+              subConfig: { accountsMode: 'simple', accountsPartyTab: 'supplier' },
+            },
+          },
+          {
+            id: 'purchases:supplier_statement',
+            label: 'كشف حساب المورد',
+            icon: BookOpen,
+            entry: {
+              id: 'purchases:supplier_statement',
+              label: 'كشف حساب المورد',
+              tab: 'reports',
+              treeNodeId: 'purchases:supplier_statement',
+              subConfig: { reportsView: 'party_statement', reportsPartyType: 'supplier' },
+            },
+          },
+          {
+            id: 'purchases:list',
+            label: 'سجل المشتريات وعروض الأسعار',
+            icon: Layers,
+            entry: {
+              id: 'purchases:list',
+              label: 'سجل المشتريات',
+              tab: 'purchases',
+              treeNodeId: 'purchases:list',
+              subConfig: { purchaseSubView: 'list' },
+            },
+          },
+          {
+            id: 'purchases:debit_credit_note',
+            label: 'إشعار خصم / إضافة مورد',
+            icon: FileSpreadsheet,
+            entry: {
+              id: 'purchases:debit_credit_note',
+              label: 'إشعار مدين/دائن للمورد',
+              tab: 'vouchers',
+              treeNodeId: 'purchases:debit_credit_note',
+              subConfig: {
+                vouchersSubView: 'debit_credit_note',
+                debitCreditPartyType: 'supplier',
+                debitCreditNoteType: 'debit_note',
+              },
+            },
+          },
+        ],
+      },
+      {
+        id: 'treasury',
+        label: 'نظام إدارة الصناديق والبنوك',
+        icon: Wallet,
+        children: [
+          {
+            id: 'finance:drawers',
+            label: 'الصناديق وحسابات الصرافة',
+            icon: Wallet,
+            count: cashDrawers.length,
+            entry: {
+              id: 'finance:drawers',
+              label: 'الصناديق وحسابات الصرافة',
+              tab: 'cash_closure',
+              treeNodeId: 'finance:drawers',
+              subConfig: { cashClosureFocus: 'drawers' },
+            },
+          },
+          {
+            id: 'finance:transfers',
+            label: 'التحويل بين الصناديق والحسابات',
+            icon: ArrowRightLeft,
+            entry: {
+              id: 'finance:transfers',
+              label: 'التحويل بين الصناديق والحسابات',
+              tab: 'vouchers',
+              treeNodeId: 'finance:transfers',
+              subConfig: { vouchersSubView: 'transfer' },
+            },
+          },
+          {
+            id: 'finance:expenses',
+            label: 'المصروفات التشغيلية',
+            icon: Receipt,
+            entry: {
+              id: 'finance:expenses',
+              label: 'المصروفات التشغيلية',
+              tab: 'vouchers',
+              treeNodeId: 'finance:expenses',
+              subConfig: { vouchersSubView: 'expenses' },
+            },
+          },
+          {
+            id: 'finance:closure',
+            label: 'إغلاق اليومية',
+            icon: Lock,
+            entry: {
+              id: 'finance:closure',
+              label: 'إغلاق اليومية',
+              tab: 'cash_closure',
+              treeNodeId: 'finance:closure',
+              subConfig: { cashClosureFocus: 'closure' },
+            },
+          },
+          {
+            id: 'finance:archive',
+            label: 'أرشيف السندات',
+            icon: Layers,
+            count: vouchers.length,
+            entry: {
+              id: 'finance:archive',
+              label: 'أرشيف السندات',
+              tab: 'vouchers',
+              treeNodeId: 'finance:archive',
+              subConfig: { vouchersSubView: 'archive' },
+            },
+          },
+        ],
+      },
+      {
         id: 'reports',
-        label: 'التقارير والكشوفات',
+        label: 'التقارير والقوائم الختامية',
         icon: BarChart3,
         children: [
           {
@@ -949,9 +965,33 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
       },
       {
         id: 'extras',
-        label: 'الوحدات المتقدمة والدعم',
+        label: 'أدوات النظام والصيانة',
         icon: Sparkles,
         children: [
+          {
+            id: 'setup:backup',
+            label: 'النسخ الاحتياطي والاستعادة',
+            icon: ArchiveRestore,
+            entry: {
+              id: 'setup:backup',
+              label: 'النسخ الاحتياطي',
+              tab: 'settings',
+              treeNodeId: 'setup:backup',
+              subConfig: { settingsSection: 'backup_restore' },
+            },
+          },
+          {
+            id: 'setup:network',
+            label: 'الشبكة والواي فاي والاشتراكات',
+            icon: Wifi,
+            entry: {
+              id: 'setup:network',
+              label: 'الشبكة والاشتراكات',
+              tab: 'settings',
+              treeNodeId: 'setup:network',
+              subConfig: { settingsSection: 'network_subscriptions' },
+            },
+          },
           {
             id: 'extras:trade_hub',
             label: 'مركز التجارة (5 ميزات)',

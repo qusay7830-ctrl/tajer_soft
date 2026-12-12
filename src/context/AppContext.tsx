@@ -398,6 +398,15 @@ interface AppContextType {
   setIsReadingMode: (active: boolean) => void;
   toggleReadingMode: () => void;
 
+  // Widescreen Desktop Mode on Mobile & Zoom Controls
+  viewportMode: 'mobile' | 'desktop';
+  isDesktopViewportMode: boolean;
+  setViewportMode: (mode: 'mobile' | 'desktop') => void;
+  toggleViewportMode: () => void;
+  desktopZoom: number;
+  setDesktopZoom: (zoom: number) => void;
+  fitDesktopViewport: () => void;
+
   // Store Settings & Branding
   storeSettings: StoreSettings;
   updateStoreSettings: (settings: Partial<StoreSettings>) => void;
@@ -430,6 +439,12 @@ interface AppContextType {
   setActiveTreeNodeId: (nodeId: string | null) => void;
   openWorkspaceNode: (entry: WorkspaceTabEntry) => void;
   closeWorkspaceTab: (tabId: string) => void;
+  isDesktopTreeOpen: boolean;
+  setIsDesktopTreeOpen: (open: boolean) => void;
+  toggleDesktopTree: () => void;
+  shouldFocusMobileTree: boolean;
+  setShouldFocusMobileTree: (val: boolean) => void;
+  returnToTreeHub: () => void;
   vouchersInitialState: { subView: 'archive' | 'new' | 'expenses' | 'journal' | 'transfer' | 'debit_credit_note'; type?: 'receipt' | 'payment' } | null;
   setVouchersInitialState: (
     val: { subView: 'archive' | 'new' | 'expenses' | 'journal' | 'transfer' | 'debit_credit_note'; type?: 'receipt' | 'payment' } | null
@@ -1286,6 +1301,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (cfg.cashClosureFocus) setCashClosureInitialFocus(cfg.cashClosureFocus);
   };
 
+  const [isDesktopTreeOpen, setIsDesktopTreeOpen] = useState<boolean>(true);
+  const [shouldFocusMobileTree, setShouldFocusMobileTree] = useState<boolean>(false);
+
+  const toggleDesktopTree = () => {
+    setIsDesktopTreeOpen((prev) => !prev);
+  };
+
   const openWorkspaceNode = (entry: WorkspaceTabEntry) => {
     applySubConfig(entry.subConfig);
     setActiveTabState(entry.tab);
@@ -1293,6 +1315,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveTreeNodeId(entry.treeNodeId || entry.id);
     setOpenTabsHistory((prev) => (prev.includes(entry.tab) ? prev : [...prev, entry.tab]));
     setWorkspaceTabs((prev) => (prev.some((t) => t.id === entry.id) ? prev : [...prev, entry]));
+    if (entry.tab === 'home') {
+      setIsDesktopTreeOpen(true);
+    } else {
+      // Auto-collapse tree sidebar and mobile drawer when entering any screen (Onyx behavior)
+      setIsDesktopTreeOpen(false);
+      setIsDrawerOpen(false);
+      setShouldFocusMobileTree(false);
+    }
   };
 
   const closeWorkspaceTab = (tabId: string) => {
@@ -1309,11 +1339,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveTabState(fallback.tab);
         setActiveWorkspaceTabId(fallback.id);
         setActiveTreeNodeId(fallback.treeNodeId || fallback.id);
+        if (fallback.tab === 'home') {
+          setIsDesktopTreeOpen(true);
+          setShouldFocusMobileTree(true);
+        }
       }
       const remainingTabs = Array.from(new Set(safeNext.map((t) => t.tab)));
       setOpenTabsHistory(remainingTabs.length > 0 ? remainingTabs : ['home']);
       return safeNext;
     });
+  };
+
+  const returnToTreeHub = () => {
+    setActiveTabState('home');
+    setActiveWorkspaceTabId('home');
+    setActiveTreeNodeId('home');
+    setIsDesktopTreeOpen(true);
+    setShouldFocusMobileTree(true);
   };
 
   const setActiveTab = (tab: ActiveTab) => {
@@ -1336,6 +1378,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveTreeNodeId(created.treeNodeId || created.id);
       return [...prev, created];
     });
+    if (tab === 'home') {
+      setIsDesktopTreeOpen(true);
+    } else {
+      setIsDesktopTreeOpen(false);
+      setIsDrawerOpen(false);
+      setShouldFocusMobileTree(false);
+    }
   };
 
   const closeDesktopTab = (tab: ActiveTab) => {
@@ -1353,6 +1402,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveTabState(nextTab);
         setActiveWorkspaceTabId(nextTab);
         setActiveTreeNodeId(nextTab);
+        if (nextTab === 'home') {
+          setIsDesktopTreeOpen(true);
+          setShouldFocusMobileTree(true);
+        }
       }
       return next.length > 0 ? next : ['home'];
     });
@@ -1365,6 +1418,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isReadingMode, setIsReadingMode] = useState(false);
   const toggleReadingMode = () => setIsReadingMode((prev) => !prev);
+
+  const computeAutoDesktopZoom = (): number => {
+    if (typeof window === 'undefined') return 1;
+    if (window.innerWidth >= 1280) return 1;
+    return Math.max(0.55, Math.min(1, Number(((window.innerWidth - 10) / 1320).toFixed(2))));
+  };
+
+  const [viewportMode, setViewportModeState] = useState<'mobile' | 'desktop'>(() => {
+    try {
+      return localStorage.getItem('tajer_viewport_mode') === 'desktop' ? 'desktop' : 'mobile';
+    } catch {
+      return 'mobile';
+    }
+  });
+  const [desktopZoom, setDesktopZoomState] = useState<number>(() => {
+    try {
+      const saved = parseFloat(localStorage.getItem('tajer_desktop_zoom') || '');
+      if (Number.isFinite(saved) && saved >= 0.5 && saved <= 1.5) return saved;
+    } catch {
+      // ignore
+    }
+    return computeAutoDesktopZoom();
+  });
+
+  const setViewportMode = useCallback((mode: 'mobile' | 'desktop') => {
+    setViewportModeState(mode);
+    try {
+      localStorage.setItem('tajer_viewport_mode', mode);
+    } catch {
+      // ignore
+    }
+    if (mode === 'desktop') {
+      setIsDrawerOpen(false);
+      try {
+        if (!localStorage.getItem('tajer_desktop_zoom')) {
+          setDesktopZoomState(computeAutoDesktopZoom());
+        }
+      } catch {
+        setDesktopZoomState(computeAutoDesktopZoom());
+      }
+    }
+  }, []);
+
+  const toggleViewportMode = useCallback(() => {
+    setViewportMode(viewportMode === 'desktop' ? 'mobile' : 'desktop');
+  }, [viewportMode, setViewportMode]);
+
+  const setDesktopZoom = useCallback((nextZoom: number) => {
+    const clamped = Math.max(0.5, Math.min(1.5, Math.round(nextZoom * 100) / 100));
+    setDesktopZoomState(clamped);
+    try {
+      localStorage.setItem('tajer_desktop_zoom', String(clamped));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const fitDesktopViewport = useCallback(() => {
+    const fit = computeAutoDesktopZoom();
+    setDesktopZoom(fit);
+  }, [setDesktopZoom]);
+
+  const isDesktopViewportMode = viewportMode === 'desktop';
 
   useEffect(() => {
     setIsReadingMode(false);
@@ -13855,6 +13971,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isReadingMode,
         setIsReadingMode,
         toggleReadingMode,
+        viewportMode,
+        isDesktopViewportMode,
+        setViewportMode,
+        toggleViewportMode,
+        desktopZoom,
+        setDesktopZoom,
+        fitDesktopViewport,
         storeSettings,
         updateStoreSettings,
         negativeStockWarning,
@@ -13886,6 +14009,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveTreeNodeId,
         openWorkspaceNode,
         closeWorkspaceTab,
+        isDesktopTreeOpen,
+        setIsDesktopTreeOpen,
+        toggleDesktopTree,
+        shouldFocusMobileTree,
+        setShouldFocusMobileTree,
+        returnToTreeHub,
         vouchersInitialState,
         setVouchersInitialState,
         openingBalanceInitialTab,
