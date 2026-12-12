@@ -67,6 +67,9 @@ export const Header: React.FC = () => {
     notifications,
     markNotificationAsRead,
     clearAllNotifications,
+    notificationPermission,
+    enableVoucherBackgroundNotifications,
+    sendTestVoucherNotification,
     companies,
     activeCompany,
     switchCompanyProfile,
@@ -80,6 +83,7 @@ export const Header: React.FC = () => {
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
   const [currencyMenuOpen, setCurrencyMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
   const [sessionPinInput, setSessionPinInput] = useState('');
   const [sessionFeedback, setSessionFeedback] = useState<string | null>(null);
 
@@ -492,6 +496,69 @@ export const Header: React.FC = () => {
                       </button>
                     )}
                   </div>
+
+                  {/* Background OS Voucher Notification Control Bar */}
+                  {notificationPermission !== 'unsupported' && (
+                    <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src="/icon-192.png"
+                          alt="أيقونة تاجر سوفت"
+                          className="w-7 h-7 rounded-lg object-cover border border-emerald-700/20 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-[11px] text-slate-900 dark:text-white truncate">
+                            إشعارات الخلفية للأسناد
+                          </div>
+                          <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                            {notificationPermission === 'granted'
+                              ? 'مفعّلة في الخلفية بالأيقونة الأصلية'
+                              : notificationPermission === 'denied'
+                              ? 'محظورة من إعدادات المتصفح'
+                              : 'فعّلها لتصلك تنبيهات إضافة السندات'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {notificationPermission === 'default' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await enableVoucherBackgroundNotifications();
+                            setNotifFeedback(res.message);
+                            setTimeout(() => setNotifFeedback(null), 4000);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#0E5A44] hover:bg-emerald-800 text-white text-[10px] font-extrabold shrink-0 cursor-pointer"
+                        >
+                          تفعيل
+                        </button>
+                      )}
+
+                      {notificationPermission === 'granted' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await sendTestVoucherNotification();
+                            setNotifFeedback(
+                              ok
+                                ? 'تم إرسال إشعار تجريبي بأيقونة تاجر سوفت!'
+                                : 'تأكد من السماح بالإشعارات في نظام الجهاز.'
+                            );
+                            setTimeout(() => setNotifFeedback(null), 3500);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-800 text-[#0E5A44] dark:text-emerald-300 text-[10px] font-extrabold shrink-0 cursor-pointer hover:bg-emerald-50"
+                        >
+                          تجربة
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {notifFeedback && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                      {notifFeedback}
+                    </div>
+                  )}
 
                   {notifications.length === 0 ? (
                     <div className="py-6 text-center text-slate-500 dark:text-slate-400">

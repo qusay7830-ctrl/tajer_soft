@@ -123,6 +123,9 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
     journalEntries,
     selectiveFactoryReset,
     togglePrivacyMask,
+    notificationPermission,
+    enableVoucherBackgroundNotifications,
+    sendTestVoucherNotification,
   } = useApp();
 
   // Currency editing / add states (#53)
@@ -1567,6 +1570,81 @@ export const SettingsPanelsSecondary: React.FC<PanelsSecondaryProps> = ({
           onChange={(v) => updateSetting('enableToastPopups', v)}
           highlighted={highlightedTool === 90}
         />
+
+        <ToolRowToggle
+          num={101}
+          title="إشعارات الخلفية للنظام عند إضافة الأسناد بأيقونة تاجر سوفت الأصلية"
+          desc="إظهار إشعار نظام على شاشة الجوال أو الكمبيوتر في الخلفية فور إضافة أي سند قبض أو صرف أو قيد يومي أو تحويل"
+          checked={storeSettings.enableBackgroundVoucherNotifications !== false}
+          onChange={(v) => updateSetting('enableBackgroundVoucherNotifications', v)}
+          highlighted={highlightedTool === 101}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/icon-192.png"
+                alt="أيقونة تاجر سوفت الأصلية"
+                className="w-9 h-9 rounded-xl object-cover border border-emerald-700/30 shadow-xs"
+              />
+              <div>
+                <div className="font-bold text-slate-800 dark:text-slate-100">
+                  حالة إذن إشعارات الخلفية:{' '}
+                  <span
+                    className={
+                      notificationPermission === 'granted'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : notificationPermission === 'denied'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }
+                  >
+                    {notificationPermission === 'granted'
+                      ? 'مفعّل ويعمل في الخلفية'
+                      : notificationPermission === 'denied'
+                      ? 'محظور من إعدادات المتصفح'
+                      : notificationPermission === 'unsupported'
+                      ? 'غير مدعوم في هذا المتصفح'
+                      : 'بانتظار التفعيل'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  يظهر الإشعار خارج المتصفح/التطبيق بأيقونة تاجر سوفت الأصلية حتى عند تصغير التطبيق أو عمل مستخدم آخر.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await enableVoucherBackgroundNotifications();
+                    onNotify(res.message);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#0E5A44] hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                >
+                  تفعيل إشعارات الخلفية
+                </button>
+              )}
+              {notificationPermission === 'granted' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await sendTestVoucherNotification();
+                    onNotify(
+                      ok
+                        ? 'تم إرسال إشعار الخلفية التجريبي بأيقونة تاجر سوفت الأصلية!'
+                        : 'تعذر إرسال الإشعار — تحقق من إعدادات النظام.'
+                    );
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
+                >
+                  تجربة إشعار الخلفية الآن
+                </button>
+              )}
+            </div>
+          </div>
+        </ToolRowToggle>
       </div>
     );
   }

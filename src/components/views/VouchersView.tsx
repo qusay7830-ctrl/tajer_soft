@@ -14,6 +14,7 @@ import {
   BookOpen,
   Scale,
   FileSpreadsheet,
+  Bell,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CashDrawer, CurrencyCode, Voucher, VoucherExpenseCategory } from '../../types';
@@ -59,7 +60,17 @@ export const VouchersView: React.FC = () => {
     formatCurrency,
     vouchersInitialState,
     setVouchersInitialState,
+    notificationPermission,
+    enableVoucherBackgroundNotifications,
   } = useApp();
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tajer_notif_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [notifBannerFeedback, setNotifBannerFeedback] = useState<string | null>(null);
   const [subView, setSubView] = useState<'archive' | 'new' | 'expenses' | 'journal' | 'transfer' | 'debit_credit_note'>(() =>
     editingVoucher ? 'new' : vouchersInitialState?.subView || 'archive'
   );
@@ -365,6 +376,59 @@ export const VouchersView: React.FC = () => {
           دعم متعدد العملات (يمني / سعودي / دولار) وتحديث فوري للصناديق
         </span>
       </div>
+
+      {notificationPermission === 'default' && !notifBannerDismissed && (
+        <div className="bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src="/icon-192.png"
+              alt="تاجر سوفت"
+              className="w-7 h-7 rounded-lg object-cover border border-emerald-700/20 shrink-0"
+            />
+            <span className="font-bold text-emerald-900 dark:text-emerald-200">
+              فعّل إشعارات الخلفية لتصلك تنبيهات بأيقونة تاجر سوفت الأصلية فور إضافة أي سند من المستخدمين.
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await enableVoucherBackgroundNotifications();
+                setNotifBannerFeedback(res.message);
+                setTimeout(() => setNotifBannerFeedback(null), 4000);
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0E5A44] hover:bg-emerald-800 text-white font-bold cursor-pointer"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>تفعيل الإشعارات</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNotifBannerDismissed(true);
+                try {
+                  localStorage.setItem('tajer_notif_banner_dismissed', '1');
+                } catch {
+                  // ignore
+                }
+              }}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 cursor-pointer"
+              title="إخفاء"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {notifBannerFeedback && (
+        <div className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center justify-between gap-2">
+          <span>{notifBannerFeedback}</span>
+          <button type="button" onClick={() => setNotifBannerFeedback(null)} className="underline cursor-pointer">
+            إغلاق
+          </button>
+        </div>
+      )}
 
       {batchFeedback && (
         <div

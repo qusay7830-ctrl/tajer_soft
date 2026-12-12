@@ -486,6 +486,7 @@ export interface StoreSettings {
   dailySalesEmailDigest?: string;
   enableDailyEmailReport?: boolean;
   enableToastPopups?: boolean;
+  enableBackgroundVoucherNotifications?: boolean;
 
   // 8. خصائص الأدوات المتقدمة الإضافية
   enableFastPullHome?: boolean; // شريط السحب السريع بالرئيسية (#9)

@@ -168,6 +168,16 @@ import {
   syncTablesToIndexedDB,
   verifyForeignKeyIntegrity,
 } from '../utils/localDatabase';
+import {
+  BrowserNotificationPermission,
+  VoucherBackgroundNotificationPayload,
+  broadcastVoucherEventAcrossTabs,
+  ensureServiceWorkerReady,
+  getNotificationPermissionState,
+  requestVoucherNotificationPermission,
+  showSystemNotificationWithAppIcon,
+  subscribeToCrossTabVoucherEvents,
+} from '../utils/voucherNotifications';
 
 export type ActiveTab =
   | 'home'
@@ -362,6 +372,7 @@ export const defaultStoreSettings: StoreSettings = {
   dailySalesEmailDigest: '',
   enableDailyEmailReport: false,
   enableToastPopups: true,
+  enableBackgroundVoucherNotifications: true,
 
   // 8. الأدوات المتقدمة الإضافية
   enableFastPullHome: true,
@@ -779,6 +790,13 @@ interface AppContextType {
   removeProductBatch: (id: string) => void;
   markNotificationAsRead: (id: string) => void;
   clearAllNotifications: () => void;
+  notificationPermission: BrowserNotificationPermission;
+  enableVoucherBackgroundNotifications: () => Promise<{
+    ok: boolean;
+    permission: BrowserNotificationPermission;
+    message: string;
+  }>;
+  sendTestVoucherNotification: () => Promise<boolean>;
 
   // Warehouse Stock Alerts Management
   warehouseAlerts: WarehouseAlertItem[];
@@ -2261,6 +2279,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const isApplyingRemoteSyncRef = useRef(false);
   const lanBroadcastRef = useRef<BroadcastChannel | null>(null);
+  const notifiedVoucherIdsRef = useRef<Set<string>>(new Set());
+  const [notificationPermission, setNotificationPermission] =
+    useState<BrowserNotificationPermission>(() => getNotificationPermissionState());
 
   const [autoSnapshots, setAutoSnapshots] = useState<
     Array<{
@@ -5811,6 +5832,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       actionRoute: 'vouchers',
     };
     setNotifications((prev) => [notif, ...prev]);
+    emitVoucherBackgroundAlert({
+      id: newVoucher.id,
+      title: `تاجر سوفت — ${voucherData.type === 'receipt' ? 'سند قبض جديد' : 'سند صرف جديد'} (${voucherNumber})`,
+      body: `أضاف ${activeUserDisplay} سند ${voucherData.type === 'receipt' ? 'قبض' : 'صرف'} بمبلغ ${voucherData.amount.toLocaleString('en-US')} ${currSym} — ${voucherData.partyName}`,
+      voucherKind: voucherData.type === 'receipt' ? 'receipt' : 'payment',
+      voucherNumber,
+      partyName: voucherData.partyName,
+      amountText: `${voucherData.amount.toLocaleString('en-US')} ${currSym}`,
+      createdBy: activeUserDisplay,
+      branchName: newVoucher.branchName,
+      actionRoute: 'vouchers',
+    });
 
     if (isCloudAuthTrusted(firebaseUser) && firebaseUser) {
       saveTransactionToCloud(firebaseUser.uid, {
@@ -6594,6 +6627,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (!newEntry.isAutoPosted) {
       applyManualJournalBalanceImpact(newEntry, 1);
+      const jeNotif: AppNotification = {
+        id: `notif-je-${Date.now()}`,
+        title: `سند قيد يومي جديد (${entryNumber})`,
+        message: `أضاف ${activeUserDisplay} قيد يومي بمبلغ ${entryData.totalDebit.toLocaleString('en-US')} ر.ي — ${entryData.description || 'قيد محاسبي'}`,
+        type: 'info',
+        timestamp: 'الآن',
+        read: false,
+        actionRoute: 'vouchers',
+      };
+      setNotifications((prev) => [jeNotif, ...prev]);
+      emitVoucherBackgroundAlert({
+        id: newEntry.id,
+        title: `تاجر سوفت — سند قيد يومي جديد (${entryNumber})`,
+        body: `أضاف ${activeUserDisplay} قيد يومي بمبلغ ${entryData.totalDebit.toLocaleString('en-US')} ر.ي${entryData.description ? ` — ${entryData.description}` : ''}`,
+        voucherKind: 'journal',
+        voucherNumber: entryNumber,
+        amountText: `${entryData.totalDebit.toLocaleString('en-US')} ر.ي`,
+        createdBy: activeUserDisplay,
+        branchName: newEntry.branchName,
+        actionRoute: 'vouchers',
+      });
       addAuditLog({
         actionType: 'journal_create',
         entityType: 'journal',
@@ -7018,6 +7072,301 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const removeProductBatch = (id: string) => {
     setBatches((prev) => prev.filter((b) => b.id !== id));
   };
+
+  const emitVoucherBackgroundAlert = useCallback(
+    (
+      payload: VoucherBackgroundNotificationPayload,
+      options?: { broadcastCrossTab?: boolean }
+    ) => {
+      if (!payload.id) return;
+      if (notifiedVoucherIdsRef.current.has(payload.id)) return;
+      notifiedVoucherIdsRef.current.add(payload.id);
+      if (notifiedVoucherIdsRef.current.size > 300) {
+        const first = notifiedVoucherIdsRef.current.values().next().value;
+        if (first) notifiedVoucherIdsRef.current.delete(first);
+      }
+
+      if (latestSyncRef.current.storeSettings.enableBackgroundVoucherNotifications !== false) {
+        const tone = latestSyncRef.current.storeSettings.alertSoundTone || 'chime';
+        void showSystemNotificationWithAppIcon({
+          ...payload,
+          tone: payload.silent ? 'silent' : tone,
+        });
+      }
+
+      if (options?.broadcastCrossTab !== false) {
+        broadcastVoucherEventAcrossTabs(payload);
+      }
+    },
+    []
+  );
+
+  const notifyRemoteSnapshotVoucherAdditions = useCallback(
+    (snapshot: Record<string, unknown>, senderName?: string) => {
+      const cur = latestSyncRef.current;
+      const newNotifs: AppNotification[] = [];
+
+      if (Array.isArray(snapshot.vouchers)) {
+        const existingIds = new Set(cur.vouchers.map((v) => v.id));
+        const incoming = snapshot.vouchers as Voucher[];
+        for (const v of incoming) {
+          if (!v?.id || existingIds.has(v.id) || notifiedVoucherIdsRef.current.has(v.id)) continue;
+          if (v.postingStatus === 'draft') continue;
+          const actor = v.createdBy || senderName || 'مستخدم آخر';
+          const currSym =
+            v.currencySymbol ||
+            (v.currencyCode === 'SAR' ? 'ر.س' : v.currencyCode === 'USD' ? '$' : 'ر.ي');
+          const typeLabel = v.type === 'receipt' ? 'سند قبض جديد' : 'سند صرف جديد';
+          const body = `أضاف ${actor} ${v.type === 'receipt' ? 'سند قبض' : 'سند صرف'} (${v.voucherNumber}) بمبلغ ${Number(v.amount || 0).toLocaleString('en-US')} ${currSym} — ${v.partyName}`;
+          newNotifs.push({
+            id: `notif-remote-${v.id}`,
+            title: `${typeLabel} (${v.voucherNumber})`,
+            message: body,
+            type: v.type === 'receipt' ? 'success' : 'info',
+            timestamp: 'الآن',
+            read: false,
+            actionRoute: 'vouchers',
+          });
+          emitVoucherBackgroundAlert(
+            {
+              id: v.id,
+              title: `تاجر سوفت — ${typeLabel} (${v.voucherNumber})`,
+              body,
+              voucherKind: v.type === 'receipt' ? 'receipt' : 'payment',
+              voucherNumber: v.voucherNumber,
+              partyName: v.partyName,
+              amountText: `${Number(v.amount || 0).toLocaleString('en-US')} ${currSym}`,
+              createdBy: actor,
+              branchName: v.branchName,
+              actionRoute: 'vouchers',
+              isRemote: true,
+            },
+            { broadcastCrossTab: false }
+          );
+        }
+      }
+
+      if (Array.isArray(snapshot.journalEntries)) {
+        const existingIds = new Set(cur.journalEntries.map((j) => j.id));
+        const incoming = snapshot.journalEntries as JournalEntry[];
+        for (const j of incoming) {
+          if (!j?.id || existingIds.has(j.id) || notifiedVoucherIdsRef.current.has(j.id)) continue;
+          if (j.isAutoPosted || j.postingStatus === 'draft') continue;
+          const actor = j.createdBy || senderName || 'مستخدم آخر';
+          const body = `أضاف ${actor} سند قيد يومي (${j.entryNumber}) بمبلغ ${Number(j.totalDebit || 0).toLocaleString('en-US')} ر.ي${j.description ? ` — ${j.description}` : ''}`;
+          newNotifs.push({
+            id: `notif-remote-${j.id}`,
+            title: `سند قيد يومي جديد (${j.entryNumber})`,
+            message: body,
+            type: 'info',
+            timestamp: 'الآن',
+            read: false,
+            actionRoute: 'vouchers',
+          });
+          emitVoucherBackgroundAlert(
+            {
+              id: j.id,
+              title: `تاجر سوفت — سند قيد يومي (${j.entryNumber})`,
+              body,
+              voucherKind: 'journal',
+              voucherNumber: j.entryNumber,
+              amountText: `${Number(j.totalDebit || 0).toLocaleString('en-US')} ر.ي`,
+              createdBy: actor,
+              branchName: j.branchName,
+              actionRoute: 'vouchers',
+              isRemote: true,
+            },
+            { broadcastCrossTab: false }
+          );
+        }
+      }
+
+      if (Array.isArray(snapshot.cashAccountTransfers)) {
+        const existingIds = new Set(cur.cashAccountTransfers.map((t) => t.id));
+        const incoming = snapshot.cashAccountTransfers as CashAccountTransferRecord[];
+        for (const trf of incoming) {
+          if (!trf?.id || existingIds.has(trf.id) || notifiedVoucherIdsRef.current.has(trf.id)) continue;
+          const actor = trf.createdBy || senderName || 'مستخدم آخر';
+          const sym = trf.currencySymbol || 'ر.ي';
+          const body = `أضاف ${actor} سند تحويل (${trf.transferNumber}) من ${trf.fromName} إلى ${trf.toName} بمبلغ ${Number(trf.amount || 0).toLocaleString('en-US')} ${sym}`;
+          newNotifs.push({
+            id: `notif-remote-${trf.id}`,
+            title: `سند تحويل مالي (${trf.transferNumber})`,
+            message: body,
+            type: 'info',
+            timestamp: 'الآن',
+            read: false,
+            actionRoute: 'vouchers',
+          });
+          emitVoucherBackgroundAlert(
+            {
+              id: trf.id,
+              title: `تاجر سوفت — سند تحويل مالي (${trf.transferNumber})`,
+              body,
+              voucherKind: 'transfer',
+              voucherNumber: trf.transferNumber,
+              createdBy: actor,
+              branchName: trf.branchName,
+              actionRoute: 'vouchers',
+              isRemote: true,
+            },
+            { broadcastCrossTab: false }
+          );
+        }
+      }
+
+      if (Array.isArray(snapshot.debitCreditNotes)) {
+        const existingIds = new Set(cur.debitCreditNotes.map((n) => n.id));
+        const incoming = snapshot.debitCreditNotes as DebitCreditNoteRecord[];
+        for (const note of incoming) {
+          if (!note?.id || existingIds.has(note.id) || notifiedVoucherIdsRef.current.has(note.id)) continue;
+          if (note.postingStatus === 'draft') continue;
+          const actor = note.createdBy || senderName || 'مستخدم آخر';
+          const label = note.noteType === 'debit_note' ? 'إشعار مدين' : 'إشعار دائن';
+          const sym = note.currencySymbol || 'ر.ي';
+          const body = `أضاف ${actor} ${label} (${note.noteNumber}) لـ ${note.partyName} بمبلغ ${Number(note.amount || 0).toLocaleString('en-US')} ${sym}`;
+          newNotifs.push({
+            id: `notif-remote-${note.id}`,
+            title: `${label} جديد (${note.noteNumber})`,
+            message: body,
+            type: 'info',
+            timestamp: 'الآن',
+            read: false,
+            actionRoute: 'vouchers',
+          });
+          emitVoucherBackgroundAlert(
+            {
+              id: note.id,
+              title: `تاجر سوفت — ${label} (${note.noteNumber})`,
+              body,
+              voucherKind: note.noteType,
+              voucherNumber: note.noteNumber,
+              partyName: note.partyName,
+              createdBy: actor,
+              branchName: note.branchName,
+              actionRoute: 'vouchers',
+              isRemote: true,
+            },
+            { broadcastCrossTab: false }
+          );
+        }
+      }
+
+      if (newNotifs.length > 0) {
+        setNotifications((prev) => [...newNotifs, ...prev]);
+      }
+    },
+    [emitVoucherBackgroundAlert]
+  );
+
+  const enableVoucherBackgroundNotifications = useCallback(async () => {
+    const res = await requestVoucherNotificationPermission();
+    setNotificationPermission(res.permission);
+    if (res.ok) {
+      updateStoreSettings({ enableBackgroundVoucherNotifications: true });
+      await showSystemNotificationWithAppIcon({
+        id: `welcome-notif-${Date.now()}`,
+        title: 'تاجر سوفت — تم تفعيل إشعارات الأسناد',
+        body: 'ستصلك إشعارات فورية في الخلفية بأيقونة تاجر سوفت الأصلية فور إضافة أي سند من المستخدمين.',
+        voucherKind: 'receipt',
+        actionRoute: 'vouchers',
+        tone: latestSyncRef.current.storeSettings.alertSoundTone || 'chime',
+      });
+    }
+    return res;
+  }, []);
+
+  const sendTestVoucherNotification = useCallback(async (): Promise<boolean> => {
+    let perm = getNotificationPermissionState();
+    if (perm === 'default') {
+      const res = await requestVoucherNotificationPermission();
+      setNotificationPermission(res.permission);
+      perm = res.permission;
+    }
+    if (perm !== 'granted') return false;
+    return showSystemNotificationWithAppIcon({
+      id: `test-voucher-${Date.now()}`,
+      title: 'تاجر سوفت — معاينة إشعار سند جديد',
+      body: `أضاف ${latestSyncRef.current.securitySettings.activeUserName || 'مدير النظام'} سند قبض تجريبي بمبلغ 25,000 ر.ي — يظهر في الخلفية بأيقونة التطبيق الأصلية`,
+      voucherKind: 'receipt',
+      actionRoute: 'vouchers',
+      tone: latestSyncRef.current.storeSettings.alertSoundTone || 'chime',
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    ensureServiceWorkerReady().catch(() => {});
+
+    const syncPermission = () => {
+      setNotificationPermission(getNotificationPermissionState());
+    };
+    window.addEventListener('focus', syncPermission);
+    document.addEventListener('visibilitychange', syncPermission);
+
+    const unsubCrossTab = subscribeToCrossTabVoucherEvents((payload) => {
+      if (notifiedVoucherIdsRef.current.has(payload.id)) return;
+      const incomingNotif: AppNotification = {
+        id: `notif-tab-${payload.id}`,
+        title: payload.title.replace(/^تاجر سوفت — /, ''),
+        message: payload.body,
+        type: payload.voucherKind === 'receipt' ? 'success' : 'info',
+        timestamp: 'الآن',
+        read: false,
+        actionRoute: payload.actionRoute || 'vouchers',
+      };
+      setNotifications((prev) => [incomingNotif, ...prev]);
+      emitVoucherBackgroundAlert(
+        { ...payload, silent: true },
+        { broadcastCrossTab: false }
+      );
+    });
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; route?: string } | null;
+      if (data?.type === 'OPEN_NOTIFICATION_ROUTE') {
+        if (data.route === 'cash_closure') setActiveTab('cash_closure');
+        else if (data.route === 'accounts') setActiveTab('accounts');
+        else setActiveTab('vouchers');
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    // Handle deep-link ?view= from manifest shortcuts or background notification openWindow
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const view = params.get('view');
+      if (view === 'vouchers') {
+        setActiveTab('vouchers');
+      } else if (view === 'receipt') {
+        openWorkspaceNode({
+          id: 'vouchers-receipt',
+          label: 'سندات القبض',
+          tab: 'vouchers',
+          subConfig: { vouchersSubView: 'new', vouchersType: 'receipt' },
+        });
+      } else if (view === 'sales') {
+        setActiveTab('sales');
+      }
+      if (view) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+
+    return () => {
+      window.removeEventListener('focus', syncPermission);
+      document.removeEventListener('visibilitychange', syncPermission);
+      unsubCrossTab();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emitVoucherBackgroundAlert]);
 
   const markNotificationAsRead = (id: string) => {
     setNotifications((prev) =>
@@ -8294,11 +8643,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       exchangeRate: fromRateYER,
     });
 
+    const trfNotifTitle = 'تحويل نقدي بين الصناديق والبنوك';
+    const trfNotifBody = `${desc} بمبلغ ${amt.toLocaleString('en-US')} ${fromD.currencySymbol}`;
     setNotifications((prev) => [
       {
         id: `notif-trd-${Date.now()}`,
-        title: 'تحويل نقدي بين الصناديق والبنوك',
-        message: `${desc} بمبلغ ${amt.toLocaleString('en-US')} ${fromD.currencySymbol}`,
+        title: trfNotifTitle,
+        message: trfNotifBody,
         type: 'info',
         timestamp: 'الآن',
         read: false,
@@ -8306,6 +8657,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...prev,
     ]);
+    emitVoucherBackgroundAlert({
+      id: trfRec.id,
+      title: `تاجر سوفت — سند تحويل نقدي (${transferNumber})`,
+      body: `أضاف ${trfRec.createdBy || 'مدير النظام'} تحويل نقدي من ${fromD.name} إلى ${toD.name} بمبلغ ${amt.toLocaleString('en-US')} ${fromD.currencySymbol}`,
+      voucherKind: 'transfer',
+      voucherNumber: transferNumber,
+      createdBy: trfRec.createdBy,
+      branchName: trfRec.branchName,
+      actionRoute: 'vouchers',
+    });
 
     addAuditLog({
       actionType: 'drawer_transfer',
@@ -8478,6 +8839,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       ...prev,
     ]);
+    emitVoucherBackgroundAlert({
+      id: record.id,
+      title: `تاجر سوفت — سند تحويل مالي (${transferNumber})`,
+      body: `أضاف ${record.createdBy || 'مدير النظام'} سند تحويل من ${fromName} إلى ${toName} بمبلغ ${amt.toLocaleString('en-US')} ${currSym}`,
+      voucherKind: 'transfer',
+      voucherNumber: transferNumber,
+      createdBy: record.createdBy,
+      branchName: record.branchName,
+      actionRoute: 'vouchers',
+    });
 
     addAuditLog({
       actionType: 'account_transfer',
@@ -11640,6 +12011,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const applyIncomingLanSnapshot = useCallback((snapshot: Record<string, unknown>, senderName?: string) => {
     if (!snapshot || typeof snapshot !== 'object') return;
+    notifyRemoteSnapshotVoucherAdditions(snapshot, senderName);
     isApplyingRemoteSyncRef.current = true;
     try {
       if (Array.isArray(snapshot.products)) setProducts(snapshot.products as ProductItem[]);
@@ -12303,6 +12675,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (remote) => {
         if (!remote.snapshot) return;
         if (remote.revision <= latestSyncRef.current.lastCloudRevision) return;
+        if (latestSyncRef.current.lastCloudRevision > 0) {
+          notifyRemoteSnapshotVoucherAdditions(remote.snapshot, remote.sourceDeviceName);
+        }
         isApplyingRemoteSyncRef.current = true;
         try {
           const s = remote.snapshot;
@@ -13735,6 +14110,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
+    if (params.postingStatus !== 'draft') {
+      const noteLabel = params.noteType === 'debit_note' ? 'إشعار مدين' : 'إشعار دائن';
+      const noteBody = `أضاف ${activeUserDisplay} ${noteLabel} (${noteNumber}) لـ ${params.partyName} بمبلغ ${amt.toLocaleString('en-US')} ${currSym}`;
+      setNotifications((prev) => [
+        {
+          id: `notif-dcn-${Date.now()}`,
+          title: `${noteLabel} جديد (${noteNumber})`,
+          message: noteBody,
+          type: 'info',
+          timestamp: 'الآن',
+          read: false,
+          actionRoute: 'vouchers',
+        },
+        ...prev,
+      ]);
+      emitVoucherBackgroundAlert({
+        id: note.id,
+        title: `تاجر سوفت — ${noteLabel} جديد (${noteNumber})`,
+        body: noteBody,
+        voucherKind: note.noteType,
+        voucherNumber: noteNumber,
+        partyName: params.partyName,
+        createdBy: activeUserDisplay,
+        branchName,
+        actionRoute: 'vouchers',
+      });
+    }
+
     addAuditLog({
       actionType: 'debit_credit_note',
       entityType: 'note',
@@ -14295,6 +14698,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removeProductBatch,
         markNotificationAsRead,
         clearAllNotifications,
+        notificationPermission,
+        enableVoucherBackgroundNotifications,
+        sendTestVoucherNotification,
         warehouseAlerts,
         lastWarehouseScanAt,
         markWarehouseAlertRead,

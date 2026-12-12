@@ -1,7 +1,8 @@
-/* Tajer Soft Service Worker (PWA & Offline Shell Support) */
-const CACHE_VERSION = 'tajer-soft-v2';
+/* Tajer Soft Service Worker (PWA, Offline Shell & Background Notifications) */
+const CACHE_VERSION = 'tajer-soft-v3';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+const ORIGINAL_APP_ICON = '/icon-192.png';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -58,9 +59,81 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
   }
+  if (event.data.type === 'SHOW_VOUCHER_NOTIFICATION' && event.data.payload) {
+    const { title, options } = event.data.payload;
+    event.waitUntil(
+      self.registration.showNotification(title || 'تاجر سوفت — إشعار سند جديد', {
+        icon: ORIGINAL_APP_ICON,
+        badge: ORIGINAL_APP_ICON,
+        dir: 'rtl',
+        lang: 'ar',
+        vibrate: [180, 90, 180],
+        ...(options || {}),
+      })
+    );
+  }
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || 'تاجر سوفت — سند مالي جديد';
+  const body = payload.body || 'تمت إضافة سند جديد في نظام تاجر سوفت.';
+  const route = payload.route || 'vouchers';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: ORIGINAL_APP_ICON,
+      badge: ORIGINAL_APP_ICON,
+      dir: 'rtl',
+      lang: 'ar',
+      renotify: true,
+      vibrate: [180, 90, 180],
+      tag: payload.tag || `tajer-push-${Date.now()}`,
+      data: {
+        route,
+        url: `/?view=${route}`,
+      },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const notifData = event.notification.data || {};
+  const route = notifData.route || 'vouchers';
+  const targetUrl = notifData.url || `/?view=${route}`;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windowClients) => {
+        for (const client of windowClients) {
+          if ('focus' in client) {
+            client.postMessage({
+              type: 'OPEN_NOTIFICATION_ROUTE',
+              route,
+              voucherId: notifData.voucherId || null,
+            });
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      })
+  );
 });
 
 function isFontAsset(url) {
