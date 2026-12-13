@@ -30,6 +30,7 @@ import {
   Plus,
   Briefcase,
   ShieldCheck,
+  Database,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OnyxTreeMenu } from './OnyxTreeMenu';
@@ -98,6 +99,8 @@ export const OnyxMainPortal: React.FC = () => {
     toggleDesktopTree,
     shouldFocusMobileTree,
     setShouldFocusMobileTree,
+    setIsDbModalOpen,
+    fkReport,
   } = useApp();
 
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
@@ -771,11 +774,25 @@ export const OnyxMainPortal: React.FC = () => {
           >
             حالة الاتصال: {syncStatusText}
           </span>
+          <span className="text-slate-300 dark:text-slate-700">|</span>
+          <button
+            type="button"
+            onClick={() => setIsDbModalOpen(true)}
+            title="فتح مركز إدارة وضمان قاعدة البيانات (Firestore + IndexedDB)"
+            className="inline-flex items-center gap-1.5 text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer transition-colors"
+          >
+            <Database className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+            <span>قاعدة البيانات: Firestore + IndexedDB v3 ({fkReport.isHealthy ? '100% ✓' : `${fkReport.healthScore}%`})</span>
+          </button>
         </div>
 
-        <span className="text-slate-500 dark:text-slate-400 font-semibold hidden sm:inline">
-          نظام الجبيمات والمحاسبة المتكامل
-        </span>
+        <button
+          type="button"
+          onClick={() => setIsDbModalOpen(true)}
+          className="text-slate-500 dark:text-slate-400 font-semibold hover:text-teal-600 cursor-pointer hidden sm:inline"
+        >
+          نظام تاجر سوفت المتكامل (محمي سحابياً ومحلياً)
+        </button>
       </footer>
 
       {/* 7. نافذة تسجيل الدخول وإدارة الجلسة والحسابات والملفات المتعددة (غير معيقة للتنقل) */}

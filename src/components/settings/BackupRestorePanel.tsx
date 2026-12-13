@@ -13,6 +13,7 @@ import {
   LogIn,
   Plus,
   Repeat,
+  Database,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CloudBackupRecordInfo } from '../../types';
@@ -67,6 +68,8 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
     currentRolePermissions,
     activeCompany,
     getBackupFileName,
+    setIsDbModalOpen,
+    fkReport,
   } = useApp();
 
   const [isSavingCloud, setIsSavingCloud] = useState(false);
@@ -462,6 +465,36 @@ export const BackupRestorePanel: React.FC<BackupRestorePanelProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 0. Database Engine & Health Center Banner */}
+      <div className="p-4 rounded-2xl border-2 border-teal-200 dark:border-teal-800 bg-gradient-to-r from-teal-50/70 via-white to-blue-50/60 dark:from-teal-950/30 dark:via-slate-900 dark:to-blue-950/20 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <Database className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                محرك قاعدة البيانات العلائقي والسحابي (Firestore + IndexedDB v3)
+              </h3>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-200">
+                {fkReport.isHealthy ? 'النزاهة: 100% ✓' : `النزاهة: ${fkReport.healthScore}%`}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              إدارة 27 جدولاً، فحص التوازن المحاسبي، نقاط الاستعادة التلقائية، والمزامنة السحابية الفورية.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsDbModalOpen(true)}
+          className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
+        >
+          <Database className="w-3.5 h-3.5" />
+          <span>فتح مركز إدارة قاعدة البيانات</span>
+        </button>
       </div>
 
       {/* Primary Backup & Restore Actions */}

@@ -46,6 +46,7 @@ import {
   Calculator,
   FolderTree,
   Building2,
+  Database,
 } from 'lucide-react';
 import { useApp, WorkspaceTabEntry } from '../context/AppContext';
 
@@ -99,6 +100,7 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
     debitCreditNotes,
     costCenters,
     branches: appBranches,
+    setIsDbModalOpen,
   } = useApp();
 
   const [treeSearch, setTreeSearch] = useState('');
@@ -968,6 +970,14 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
         label: 'أدوات النظام والصيانة',
         icon: Sparkles,
         children: [
+          {
+            id: 'extras:database_engine',
+            label: 'مركز إدارة وضمان قاعدة البيانات (Firestore + IndexedDB)',
+            icon: Database,
+            onSelect: () => {
+              setIsDbModalOpen(true);
+            },
+          },
           {
             id: 'setup:backup',
             label: 'النسخ الاحتياطي والاستعادة',

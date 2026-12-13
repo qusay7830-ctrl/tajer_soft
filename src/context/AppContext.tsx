@@ -161,9 +161,13 @@ import {
   fetchManualCloudBackup,
 } from '../firebase';
 import {
+  DatabaseStorageStats,
   ForeignKeyIntegrityReport,
   RelationalWorkspaceSnapshot,
+  clearAndResetLocalIndexedDB,
+  getDatabaseStorageStats,
   listLocalAutoSnapshots,
+  loadWorkspaceFromIndexedDB,
   saveLocalAutoSnapshot,
   syncTablesToIndexedDB,
   verifyForeignKeyIntegrity,
@@ -703,6 +707,12 @@ interface AppContextType {
   }>;
   createLocalSnapshot: () => Promise<boolean>;
   restoreLocalSnapshot: (snapshot: RelationalWorkspaceSnapshot) => void;
+  dbStats: DatabaseStorageStats | null;
+  refreshDbStats: () => Promise<DatabaseStorageStats>;
+  restoreWorkspaceFromIndexedDB: () => Promise<{ ok: boolean; message: string }>;
+  testCloudDatabaseConnection: () => Promise<{ ok: boolean; latencyMs: number; message: string }>;
+  isDbModalOpen: boolean;
+  setIsDbModalOpen: (open: boolean) => void;
 
   // Multi-Cash Drawers & Daily Closure
   addCashDrawer: (drawer: Omit<CashDrawer, 'id' | 'status'>) => CashDrawer;
@@ -2309,6 +2319,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     })
   );
 
+  const [dbStats, setDbStats] = useState<DatabaseStorageStats | null>(null);
+  const [isDbModalOpen, setIsDbModalOpen] = useState(false);
+
   // Firebase Auth & Sync state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -3754,16 +3767,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       batches,
       cashDrawers,
       dailyClosures,
+      cashAccountTransfers,
+      openingBalances,
+      stockAdjustmentVouchers,
+      debitCreditNotes,
+      costCenters,
     });
     setFkReport(report);
 
     const idbTimer = setTimeout(() => {
       syncTablesToIndexedDB({
-        version: '2.0',
+        version: '3.0',
         exportedAt: new Date().toISOString(),
         storeSettings,
         products,
         warehouses,
+        branches,
+        companies,
         invoices,
         vouchers,
         accounts,
@@ -3771,12 +3791,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         journalEntries,
         currencies,
         quotes,
+        supplierQuotes,
         installments,
         coupons,
         batches,
         cashDrawers,
+        cashAccountTransfers,
+        openingBalances,
+        stockAdjustmentVouchers,
+        debitCreditNotes,
+        costCenters,
         dailyClosures,
         auditLogs,
+        systemUsers,
+        fixedAssets,
       }).catch(() => {});
     }, 300);
 
@@ -3895,9 +3923,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load IndexedDB rolling snapshots on mount & perform daily auto-backup snapshot if enabled
+  // Load IndexedDB rolling snapshots on mount & initialize database storage stats
   useEffect(() => {
     let cancelled = false;
+    void getDatabaseStorageStats().then((stats) => {
+      if (!cancelled) setDbStats(stats);
+    });
+
     listLocalAutoSnapshots().then((snaps) => {
       if (!cancelled) {
         setAutoSnapshots(snaps);
@@ -3907,11 +3939,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const hasTodaySnap = snaps.some((s) => (s.savedAt || '').startsWith(today));
         if (!hasTodaySnap) {
           saveLocalAutoSnapshot({
-            version: '2.0',
+            version: '3.0',
             exportedAt: new Date().toISOString(),
             storeSettings,
             products,
             warehouses,
+            branches,
+            companies,
             invoices,
             vouchers,
             accounts,
@@ -3919,11 +3953,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             journalEntries,
             currencies,
             quotes,
+            supplierQuotes,
             installments,
             coupons,
             batches,
             cashDrawers,
+            cashAccountTransfers,
+            openingBalances,
+            stockAdjustmentVouchers,
+            debitCreditNotes,
+            costCenters,
             dailyClosures,
+            auditLogs,
+            systemUsers,
+            fixedAssets,
           }).then((created) => {
             if (created && !cancelled) {
               listLocalAutoSnapshots().then((updated) => {
@@ -8467,18 +8510,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       batches,
       cashDrawers,
       dailyClosures,
+      cashAccountTransfers,
+      openingBalances,
+      stockAdjustmentVouchers,
+      debitCreditNotes,
+      costCenters,
     });
     setFkReport(report);
+    void refreshDbStats();
     return report;
   };
 
   const createLocalSnapshot = async (): Promise<boolean> => {
     const res = await saveLocalAutoSnapshot({
-      version: '2.0',
+      version: '3.0',
       exportedAt: new Date().toISOString(),
       storeSettings,
       products,
       warehouses,
+      branches,
+      companies,
       invoices,
       vouchers,
       accounts,
@@ -8486,15 +8537,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       journalEntries,
       currencies,
       quotes,
+      supplierQuotes,
       installments,
       coupons,
       batches,
       cashDrawers,
+      cashAccountTransfers,
+      openingBalances,
+      stockAdjustmentVouchers,
+      debitCreditNotes,
+      costCenters,
       dailyClosures,
+      auditLogs,
+      systemUsers,
+      fixedAssets,
     });
     if (res) {
       const snaps = await listLocalAutoSnapshots();
       setAutoSnapshots(snaps);
+      void refreshDbStats();
       updateStoreSettings({ lastBackupDate: new Date().toLocaleString('ar-YE') });
       return true;
     }
@@ -8504,6 +8565,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const restoreLocalSnapshot = (snapshot: RelationalWorkspaceSnapshot) => {
     if (snapshot.products) setProducts(snapshot.products);
     if (snapshot.warehouses) setWarehouses(snapshot.warehouses);
+    if (snapshot.branches) setBranches(snapshot.branches);
+    if (snapshot.companies) setCompanies(snapshot.companies);
     if (snapshot.invoices) setInvoices(snapshot.invoices);
     if (snapshot.vouchers) setVouchers(snapshot.vouchers);
     if (snapshot.accounts) setAccounts(snapshot.accounts);
@@ -8511,9 +8574,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (snapshot.journalEntries) setJournalEntries(snapshot.journalEntries);
     if (snapshot.currencies) setCurrencies(snapshot.currencies);
     if (snapshot.quotes) setQuotes(snapshot.quotes);
+    if (snapshot.supplierQuotes) setSupplierQuotes(snapshot.supplierQuotes);
     if (snapshot.installments) setInstallments(snapshot.installments);
     if (snapshot.coupons) setCoupons(snapshot.coupons);
     if (snapshot.batches) setBatches(snapshot.batches);
+    if (snapshot.cashDrawers) setCashDrawers(snapshot.cashDrawers);
+    if (snapshot.cashAccountTransfers) setCashAccountTransfers(snapshot.cashAccountTransfers);
+    if (snapshot.openingBalances) setOpeningBalances(snapshot.openingBalances);
+    if (snapshot.stockAdjustmentVouchers) setStockAdjustmentVouchers(snapshot.stockAdjustmentVouchers);
+    if (snapshot.debitCreditNotes) setDebitCreditNotes(snapshot.debitCreditNotes);
+    if (snapshot.costCenters) setCostCenters(snapshot.costCenters);
+    if (snapshot.dailyClosures) setDailyClosures(snapshot.dailyClosures);
+    if (snapshot.systemUsers) setSystemUsers(snapshot.systemUsers);
+    if (snapshot.fixedAssets) setFixedAssets(snapshot.fixedAssets);
     if (snapshot.cashDrawers) setCashDrawers(snapshot.cashDrawers);
     if (snapshot.dailyClosures) setDailyClosures(snapshot.dailyClosures);
     if (snapshot.storeSettings) updateStoreSettings(snapshot.storeSettings);
@@ -9700,8 +9773,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       batches,
       cashDrawers,
       dailyClosures,
+      cashAccountTransfers,
+      openingBalances,
+      stockAdjustmentVouchers,
+      debitCreditNotes,
+      costCenters,
     });
     setFkReport(report);
+    void refreshDbStats();
 
     addAuditLog({
       actionType: 'system_maintenance',
@@ -9718,6 +9797,95 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? `تم إصلاح ${fixedLinks} رابط مفقود وتحديث حالة قاعدة البيانات.`
           : 'قاعدة البيانات سليمة ولا توجد روابط معطلة تحتاج لإصلاح.',
     };
+  };
+
+  const refreshDbStats = async (): Promise<DatabaseStorageStats> => {
+    const stats = await getDatabaseStorageStats();
+    setDbStats(stats);
+    return stats;
+  };
+
+  const testCloudDatabaseConnection = async (): Promise<{ ok: boolean; latencyMs: number; message: string }> => {
+    const start = performance.now();
+    try {
+      const ok = await testFirestoreConnection();
+      const latencyMs = Math.round(performance.now() - start);
+      if (ok) {
+        return {
+          ok: true,
+          latencyMs,
+          message: `اتصال سحابي ممتاز بقاعدة بيانات Firestore (${latencyMs}ms)`,
+        };
+      } else {
+        return {
+          ok: false,
+          latencyMs,
+          message: 'تعذر الاتصال بقاعدة بيانات Cloud Firestore السحابية — التطبيق يعمل في وضع عدم الاتصال المستقل.',
+        };
+      }
+    } catch {
+      const latencyMs = Math.round(performance.now() - start);
+      return {
+        ok: false,
+        latencyMs,
+        message: 'خطأ أثناء اختبار الاتصال السحابي.',
+      };
+    }
+  };
+
+  const restoreWorkspaceFromIndexedDB = async (): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const idbData = await loadWorkspaceFromIndexedDB();
+      if (!idbData) {
+        return { ok: false, message: 'لم يتم العثور على جداول صالحة في قاعدة IndexedDB المحلية.' };
+      }
+      if (Array.isArray(idbData.products) && idbData.products.length > 0) setProducts(idbData.products);
+      if (Array.isArray(idbData.warehouses) && idbData.warehouses.length > 0) setWarehouses(idbData.warehouses);
+      if (Array.isArray(idbData.branches) && idbData.branches.length > 0) setBranches(idbData.branches);
+      if (Array.isArray(idbData.companies) && idbData.companies.length > 0) setCompanies(idbData.companies);
+      if (Array.isArray(idbData.invoices)) setInvoices(idbData.invoices);
+      if (Array.isArray(idbData.vouchers)) setVouchers(idbData.vouchers);
+      if (Array.isArray(idbData.accounts)) setAccounts(idbData.accounts);
+      if (Array.isArray(idbData.transfers)) setTransfers(idbData.transfers);
+      if (Array.isArray(idbData.journalEntries)) setJournalEntries(idbData.journalEntries);
+      if (Array.isArray(idbData.currencies) && idbData.currencies.length > 0) setCurrencies(idbData.currencies);
+      if (Array.isArray(idbData.quotes)) setQuotes(idbData.quotes);
+      if (Array.isArray(idbData.supplierQuotes)) setSupplierQuotes(idbData.supplierQuotes);
+      if (Array.isArray(idbData.installments)) setInstallments(idbData.installments);
+      if (Array.isArray(idbData.coupons)) setCoupons(idbData.coupons);
+      if (Array.isArray(idbData.batches)) setBatches(idbData.batches);
+      if (Array.isArray(idbData.cashDrawers)) setCashDrawers(idbData.cashDrawers);
+      if (Array.isArray(idbData.cashAccountTransfers)) setCashAccountTransfers(idbData.cashAccountTransfers);
+      if (Array.isArray(idbData.openingBalances)) setOpeningBalances(idbData.openingBalances);
+      if (Array.isArray(idbData.stockAdjustmentVouchers)) setStockAdjustmentVouchers(idbData.stockAdjustmentVouchers);
+      if (Array.isArray(idbData.debitCreditNotes)) setDebitCreditNotes(idbData.debitCreditNotes);
+      if (Array.isArray(idbData.costCenters)) setCostCenters(idbData.costCenters);
+      if (Array.isArray(idbData.dailyClosures)) setDailyClosures(idbData.dailyClosures);
+      if (Array.isArray(idbData.systemUsers) && idbData.systemUsers.length > 0) setSystemUsers(idbData.systemUsers);
+      if (Array.isArray(idbData.fixedAssets)) setFixedAssets(idbData.fixedAssets);
+      if (idbData.storeSettings) updateStoreSettings(idbData.storeSettings);
+
+      void refreshDbStats();
+      runIntegrityCheck();
+
+      addAuditLog({
+        actionType: 'system_maintenance',
+        entityType: 'system',
+        entityRef: 'IndexedDB Restore',
+        description: 'استعادة كاملة لقاعدة البيانات من محرك IndexedDB المحلي',
+        severity: 'critical',
+      });
+
+      return {
+        ok: true,
+        message: 'تمت استعادة كافة الجداول والبيانات من قاعدة بيانات IndexedDB المحلية بنجاح!',
+      };
+    } catch {
+      return {
+        ok: false,
+        message: 'حدث خطأ أثناء قراءة قاعدة بيانات IndexedDB المحلية.',
+      };
+    }
   };
 
   const compressDatabaseSnapshots = async () => {
@@ -14638,6 +14806,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         autoSnapshots,
         createLocalSnapshot,
         restoreLocalSnapshot,
+        dbStats,
+        refreshDbStats,
+        restoreWorkspaceFromIndexedDB,
+        testCloudDatabaseConnection,
+        isDbModalOpen,
+        setIsDbModalOpen,
         addCashDrawer,
         updateCashDrawer,
         deleteCashDrawer,

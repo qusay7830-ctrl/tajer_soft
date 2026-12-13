@@ -48,6 +48,7 @@ import { InvoicePrintModal } from './components/modals/InvoicePrintModal';
 import { VoucherPrintModal } from './components/modals/VoucherPrintModal';
 import { ShareModal } from './components/modals/ShareModal';
 import { CloudSyncModal } from './components/modals/CloudSyncModal';
+import { DatabaseManagementModal } from './components/modals/DatabaseManagementModal';
 import { GeneralSettingsModal } from './components/modals/GeneralSettingsModal';
 import { BluetoothPrinterModal } from './components/modals/BluetoothPrinterModal';
 import { PinLockScreen } from './components/modals/PinLockScreen';
@@ -520,7 +521,7 @@ const MainContent: React.FC = () => {
 };
 
 const ModalsHost: React.FC = () => {
-  const { modalState, closeModal } = useApp();
+  const { modalState, closeModal, isDbModalOpen, setIsDbModalOpen } = useApp();
   return (
     <>
       <NewSaleModal />
@@ -536,6 +537,10 @@ const ModalsHost: React.FC = () => {
       />
       <ShareModal />
       <CloudSyncModal />
+      <DatabaseManagementModal
+        isOpen={isDbModalOpen}
+        onClose={() => setIsDbModalOpen(false)}
+      />
       <GeneralSettingsModal
         isOpen={modalState.generalSettings}
         onClose={() => closeModal('generalSettings')}
