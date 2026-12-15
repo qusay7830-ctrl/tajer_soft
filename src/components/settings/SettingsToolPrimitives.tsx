@@ -16,10 +16,12 @@ import {
   ArchiveRestore,
   Building2,
   Briefcase,
+  Sparkles,
 } from 'lucide-react';
 
 export type SettingsSectionId =
   | 'account_login'
+  | 'ai_assistant'
   | 'backup_restore'
   | 'companies'
   | 'admin_center'
@@ -55,6 +57,15 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     range: 'حساب جوجل والسحابة',
     description: 'تسجيل الدخول بحساب Google، بطاقة الحساب والاشتراك، المزامنة السحابية اللحظية، والعمل دون إنترنت',
     icon: UserCircle2,
+  },
+  {
+    id: 'ai_assistant',
+    code: 'AI',
+    label: 'الذكاء الاصطناعي ومساعد للتطبيق',
+    count: 'Gemini',
+    range: 'مساعد ذكي',
+    description: 'المساعد الذكي لنظام تاجر سوفت، يفهم كل اللغات واللهجات، ويساعد في الحسابات والمخزون والشبكة والمبيعات',
+    icon: Sparkles,
   },
   {
     id: 'backup_restore',

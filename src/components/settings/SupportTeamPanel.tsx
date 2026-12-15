@@ -11,6 +11,7 @@ import {
   Trash2,
   Sparkles,
   HelpCircle,
+  Loader2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -59,6 +60,9 @@ export const SupportTeamPanel: React.FC<SupportTeamPanelProps> = ({
     vouchers,
     warehouseAlerts,
     securitySettings,
+    branches,
+    activeBranchId,
+    activeCompany,
   } = useApp();
 
   const navigate = useSystemNavigation({
@@ -125,15 +129,16 @@ export const SupportTeamPanel: React.FC<SupportTeamPanelProps> = ({
   ]);
   const [inputText, setInputText] = useState('');
   const [copiedDiagnostic, setCopiedDiagnostic] = useState(false);
+  const [isAiLoading, setIsAiLoading] = useState(false);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
+  }, [messages.length, isAiLoading]);
 
-  const handleSendQuery = (rawText?: string) => {
+  const handleSendQuery = async (rawText?: string) => {
     const query = (rawText ?? inputText).trim();
-    if (!query) return;
+    if (!query || isAiLoading) return;
 
     const userMsg: SupportMessage = {
       id: `user-${Date.now()}`,
@@ -142,17 +147,81 @@ export const SupportTeamPanel: React.FC<SupportTeamPanelProps> = ({
       timestamp: formatTime(),
     };
 
-    const assistantReply = generateSupportAssistantReply(query, snapshot);
-    const botMsg: SupportMessage = {
-      id: `bot-${Date.now() + 1}`,
-      sender: 'assistant',
-      reply: assistantReply,
-      timestamp: formatTime(),
-    };
-
-    setMessages((prev) => [...prev, userMsg, botMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     if (!rawText) {
       setInputText('');
+    }
+    setIsAiLoading(true);
+
+    try {
+      const activeBranchObj = branches.find((b) => b.id === activeBranchId);
+      const systemContext = `
+اسم المتجر: ${activeCompany?.name || storeSettings.storeName || 'تاجر سوفت'}
+العملة النشطة: ${selectedCurrency} (سعر صرف السعودي: ${snapshot.sarRate} ريال يمني، سعر صرف الدولار: ${snapshot.usdRate} ريال يمني)
+إحصائيات المتجر: ${snapshot.productsCount} أصناف | ${snapshot.invoicesCount} فواتير | ${snapshot.accountsCount} حسابات عملاء وموردين | ${snapshot.vouchersCount} سندات مالية
+الفرع النشط: ${activeBranchObj ? `${activeBranchObj.code} - ${activeBranchObj.name}` : '01 - المركز الرئيسي'}
+السنة المالية: ${storeSettings.activeFiscalYear || '2026'}
+`.trim();
+
+      const resp = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: query,
+          systemContext,
+          preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
+        }),
+      });
+
+      const data = await resp.json();
+
+      if (resp.ok && data.ok && data.reply) {
+        const botMsg: SupportMessage = {
+          id: `bot-${Date.now() + 1}`,
+          sender: 'assistant',
+          reply: {
+            title: `مساعد تاجر سوفت الذكي (${data.model || 'Gemini'})`,
+            intro: data.reply,
+            steps: [],
+            actions: Array.isArray(data.suggestedActions) && data.suggestedActions.length > 0
+              ? data.suggestedActions
+              : [
+                  { target: 'sales_new', label: 'شاشة المبيعات', primary: true },
+                  { target: 'warehouse', label: 'المخازن والأصناف' },
+                  { target: 'currencies', label: 'العملات والصرف' },
+                ],
+            followUps: ['كيف أصدر فاتورة مبيعات؟', 'كيف أربط جهاز على الشبكة؟'],
+          },
+          timestamp: formatTime(),
+        };
+        setMessages((prev) => [...prev, botMsg]);
+      } else {
+        const errMsg = data?.error || 'تعذر الاتصال بـ Gemini API';
+        console.warn('[SupportTeamPanel] Falling back to local guide due to:', errMsg);
+        const assistantReply = generateSupportAssistantReply(query, snapshot);
+        assistantReply.note = `⚠️ تنبيه: تم تفعيل الدليل الإرشادي الاحتياطي بسبب (${errMsg}).`;
+        const botMsg: SupportMessage = {
+          id: `bot-${Date.now() + 1}`,
+          sender: 'assistant',
+          reply: assistantReply,
+          timestamp: formatTime(),
+        };
+        setMessages((prev) => [...prev, botMsg]);
+      }
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn('[SupportTeamPanel] Network error, activating fallback:', errMsg);
+      const assistantReply = generateSupportAssistantReply(query, snapshot);
+      assistantReply.note = `⚠️ انقطاع شبكة: ${errMsg}. تم تفعيل الدليل الإرشادي الاحتياطي.`;
+      const botMsg: SupportMessage = {
+        id: `bot-${Date.now() + 1}`,
+        sender: 'assistant',
+        reply: assistantReply,
+        timestamp: formatTime(),
+      };
+      setMessages((prev) => [...prev, botMsg]);
+    } finally {
+      setIsAiLoading(false);
     }
   };
 
@@ -398,6 +467,14 @@ export const SupportTeamPanel: React.FC<SupportTeamPanelProps> = ({
               </div>
             );
           })}
+          {isAiLoading && (
+            <div className="flex justify-end">
+              <div className="rounded-2xl rounded-tl-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-xs flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <Loader2 className="w-4 h-4 animate-spin text-teal-600 dark:text-teal-400" />
+                <span>جارٍ الاتصال بـ Gemini وصياغة الرد الذكي المخصص...</span>
+              </div>
+            </div>
+          )}
           <div ref={threadEndRef} />
         </div>
 
@@ -410,19 +487,23 @@ export const SupportTeamPanel: React.FC<SupportTeamPanelProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                handleSendQuery();
+                void handleSendQuery();
               }
             }}
-            placeholder="اكتب سؤالك هنا (مثلاً: كيف أصدر فاتورة PNG؟ أو كيف أمسح تنبيهات المخزون؟)..."
-            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+            placeholder="اكتب سؤالك هنا (مثلاً: الوو، أو كيف أصدر فاتورة مبيعات بالآجل؟)..."
+            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-teal-500"
           />
           <button
             type="button"
-            onClick={() => handleSendQuery()}
-            disabled={!inputText.trim()}
+            onClick={() => void handleSendQuery()}
+            disabled={!inputText.trim() || isAiLoading}
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
           >
-            <Send className="w-4 h-4" />
+            {isAiLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4 -scale-x-100" />
+            )}
             <span className="hidden sm:inline">إرسال</span>
           </button>
         </div>

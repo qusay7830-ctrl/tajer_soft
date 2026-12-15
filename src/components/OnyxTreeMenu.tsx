@@ -47,6 +47,7 @@ import {
   FolderTree,
   Building2,
   Database,
+  Bot,
 } from 'lucide-react';
 import { useApp, WorkspaceTabEntry } from '../context/AppContext';
 
@@ -101,6 +102,7 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
     costCenters,
     branches: appBranches,
     setIsDbModalOpen,
+    setIsAiAssistantOpen,
   } = useApp();
 
   const [treeSearch, setTreeSearch] = useState('');
@@ -130,6 +132,25 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
         label: 'تهيئة النظام',
         icon: Settings,
         children: [
+          {
+            id: 'setup:ai_assistant',
+            label: 'الذكاء الاصطناعي ومساعد للتطبيق',
+            icon: Bot,
+            entry: {
+              id: 'setup:ai_assistant',
+              label: 'مساعد الذكاء الاصطناعي',
+              tab: 'settings',
+              treeNodeId: 'setup:ai_assistant',
+              subConfig: { settingsSection: 'ai_assistant' },
+            },
+            quickAction: {
+              label: 'محادثة',
+              onClick: () => {
+                setIsAiAssistantOpen(true);
+                onAfterSelect?.();
+              },
+            },
+          },
           {
             id: 'setup:identity',
             label: 'بيانات النشاط والهوية الضريبية',
@@ -970,6 +991,14 @@ export const OnyxTreeMenu: React.FC<OnyxTreeMenuProps> = ({
         label: 'أدوات النظام والصيانة',
         icon: Sparkles,
         children: [
+          {
+            id: 'extras:ai_assistant',
+            label: 'الذكاء الاصطناعي ومساعد للتطبيق (Gemini 2.5 Flash)',
+            icon: Bot,
+            onSelect: () => {
+              setIsAiAssistantOpen(true);
+            },
+          },
           {
             id: 'extras:database_engine',
             label: 'مركز إدارة وضمان قاعدة البيانات (Firestore + IndexedDB)',

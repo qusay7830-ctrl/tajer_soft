@@ -20,6 +20,7 @@ import {
   Monitor,
   Smartphone,
   FolderTree,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CurrencyCode } from '../types';
@@ -77,6 +78,7 @@ export const Header: React.FC = () => {
     toggleViewportMode,
     isDesktopTreeOpen,
     toggleDesktopTree,
+    setIsAiAssistantOpen,
   } = useApp();
 
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
@@ -623,6 +625,18 @@ export const Header: React.FC = () => {
               <Wifi className="w-4 h-4 shrink-0" />
             )}
             <span className="hidden lg:inline">{syncStatusLabel}</span>
+          </button>
+
+          {/* AI Assistant Quick Launcher */}
+          <button
+            type="button"
+            onClick={() => setIsAiAssistantOpen(true)}
+            title="الذكاء الاصطناعي ومساعد للتطبيق (Gemini)"
+            aria-label="الذكاء الاصطناعي ومساعد للتطبيق"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 h-9 rounded-lg border border-purple-200 dark:border-purple-800 bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 dark:from-purple-950/40 dark:via-indigo-950/40 dark:to-blue-950/40 text-purple-700 dark:text-purple-300 hover:border-purple-400 hover:shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
+          >
+            <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 animate-pulse" />
+            <span className="hidden sm:inline text-[11px] font-bold">المساعد الذكي</span>
           </button>
 
           {/* 5. Quick Widescreen Desktop / Mobile View Toggle */}

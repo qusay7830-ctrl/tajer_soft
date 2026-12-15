@@ -31,6 +31,7 @@ import {
   Briefcase,
   ShieldCheck,
   Database,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OnyxTreeMenu } from './OnyxTreeMenu';
@@ -101,6 +102,7 @@ export const OnyxMainPortal: React.FC = () => {
     setShouldFocusMobileTree,
     setIsDbModalOpen,
     fkReport,
+    setIsAiAssistantOpen,
   } = useApp();
 
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
@@ -369,6 +371,13 @@ export const OnyxMainPortal: React.FC = () => {
           treeNodeId: 'setup:branches',
           subConfig: { settingsSection: 'branches' },
         }),
+    },
+    {
+      id: 'left-ai-assistant',
+      label: 'مساعد الذكاء الاصطناعي',
+      detail: 'Gemini',
+      icon: Sparkles,
+      onClick: () => setIsAiAssistantOpen(true),
     },
     {
       id: 'left-support',

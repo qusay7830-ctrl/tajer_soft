@@ -513,6 +513,28 @@ export interface StoreSettings {
   lastCloudBackupDevice?: string; // اسم الجهاز الذي أنشأ النسخة السحابية
   activeFiscalYear?: string; // السنة المالية النشطة (مثل 2026)
   defaultBranchName?: string; // الفرع الافتراضي لبيانات السجل
+  aiAssistantEnabled?: boolean; // تفعيل المساعد الذكي لنظام تاجر سوفت
+  aiAssistantPreferredDialect?: 'auto' | 'fusha' | 'yemeni' | 'gulf' | 'egyptian' | 'levantine' | 'english';
+  aiAssistantIncludeStoreContext?: boolean; // إرفاق ملخص إحصائيات المتجر للإجابة الدقيقة
+}
+
+export interface AiChatAction {
+  target: string;
+  label: string;
+  primary?: boolean;
+}
+
+export interface AiChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  dialect?: string;
+  suggestedAction?: string;
+  suggestedActions?: AiChatAction[];
+  isFallback?: boolean;
+  errorMessage?: string;
+  modelUsed?: string;
 }
 
 export interface InvoiceDraftRecord {

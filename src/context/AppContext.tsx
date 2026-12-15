@@ -81,6 +81,7 @@ import {
   LinkedGoogleAccount,
   BranchRecord,
   CompanyProfile,
+  AiChatMessage,
 } from '../types';
 import {
   xorCipherEncrypt,
@@ -91,6 +92,7 @@ import {
   formatPermissionOrFileError,
   triggerSafeFileDownload,
 } from '../utils/mediaPermissions';
+import { generateSupportAssistantReply } from '../utils/tajerGuideAndSupport';
 import {
   initialCurrencies,
   initialWarehouses,
@@ -197,6 +199,7 @@ export type ActiveTab =
   | 'profit_summary'
   | 'audit_log'
   | 'settings'
+  | 'ai_assistant'
   | 'store_identity'
   | 'operations_hub'
   | 'trade_hub'
@@ -260,6 +263,7 @@ const DEFAULT_TAB_LABELS: Record<ActiveTab, string> = {
   profit_summary: 'أرباح الورديات',
   audit_log: 'سجل العمليات والرقابة',
   settings: 'تهيئة النظام والإعدادات',
+  ai_assistant: 'الذكاء الاصطناعي ومساعد للتطبيق',
   store_identity: 'بيانات النشاط',
   operations_hub: 'الأدوات التشغيلية',
   trade_hub: 'مركز التجارة',
@@ -401,6 +405,9 @@ export const defaultStoreSettings: StoreSettings = {
   lastCloudBackupDevice: '',
   activeFiscalYear: '2026',
   defaultBranchName: '01 - المركز الرئيسي',
+  aiAssistantEnabled: true,
+  aiAssistantPreferredDialect: 'auto',
+  aiAssistantIncludeStoreContext: true,
 };
 
 interface AppContextType {
@@ -713,6 +720,14 @@ interface AppContextType {
   testCloudDatabaseConnection: () => Promise<{ ok: boolean; latencyMs: number; message: string }>;
   isDbModalOpen: boolean;
   setIsDbModalOpen: (open: boolean) => void;
+
+  // AI Assistant (Gemini 2.5 Flash)
+  isAiAssistantOpen: boolean;
+  setIsAiAssistantOpen: (open: boolean) => void;
+  aiChatHistory: AiChatMessage[];
+  sendAiMessage: (message: string) => Promise<{ ok: boolean; reply?: string; error?: string }>;
+  clearAiChatHistory: () => void;
+  exportAiChatHistory: () => void;
 
   // Multi-Cash Drawers & Daily Closure
   addCashDrawer: (drawer: Omit<CashDrawer, 'id' | 'status'>) => CashDrawer;
@@ -2321,6 +2336,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [dbStats, setDbStats] = useState<DatabaseStorageStats | null>(null);
   const [isDbModalOpen, setIsDbModalOpen] = useState(false);
+
+  // AI Assistant State
+  const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
+  const [aiChatHistory, setAiChatHistory] = useState<AiChatMessage[]>(() => {
+    try {
+      const saved = localStorage.getItem('tajer_ai_chat_history_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return [];
+  });
 
   // Firebase Auth & Sync state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -9912,6 +9942,195 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   };
 
+  const sendAiMessage = async (
+    userText: string
+  ): Promise<{ ok: boolean; reply?: string; error?: string }> => {
+    const trimmed = userText.trim();
+    if (!trimmed) {
+      return { ok: false, error: 'الرسالة فارغة' };
+    }
+
+    const userMsg: AiChatMessage = {
+      id: `msg-user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role: 'user',
+      text: trimmed,
+      timestamp: new Date().toISOString(),
+    };
+
+    const nextHistory = [...aiChatHistory, userMsg];
+    setAiChatHistory(nextHistory);
+    try {
+      localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(nextHistory));
+    } catch {
+      // quota safeguard
+    }
+
+    let systemContext = '';
+    if (storeSettings.aiAssistantIncludeStoreContext !== false) {
+      const activeBranchObj = branches.find((b) => b.id === activeBranchId);
+      systemContext = `
+اسم المتجر / الشركة: ${activeCompany?.name || storeSettings.storeName || 'تاجر سوفت'}
+التاجر / المستخدم النشط: ${activeSystemUser?.fullName || storeSettings.merchantName || firebaseUser?.displayName || 'مدير النظام'}
+البريد الإلكتروني / الحساب: ${firebaseUser?.email || 'حساب محلي'}
+الفرع النشط: ${activeBranchObj ? `${activeBranchObj.code} - ${activeBranchObj.name}` : '01 - المركز الرئيسي'}
+السنة المالية النشطة: ${storeSettings.activeFiscalYear || '2026'}
+العملات المعتمدة وأسعار الصرف: 
+- الريال اليمني (YER - العملة الأساسية)
+- الريال السعودي (SAR - سعر الصرف: ${getCurrencyRateInYER('SAR')} ريال يمني)
+- الدولار الأمريكي (USD - سعر الصرف: ${getCurrencyRateInYER('USD')} ريال يمني)
+إحصائيات النظام الحالية:
+- إجمالي الأصناف في المخزون: ${products.length} صنف
+- إجمالي المستودعات: ${warehouses.length} مستودع
+- إجمالي الفواتير الصادرة: ${invoices.length} فاتورة
+- إجمالي السندات المالية: ${vouchers.length} سند
+- إجمالي الحسابات (عملاء وموردين): ${accounts.length} حساب
+- إجمالي قيود اليومية: ${journalEntries.length} قيد
+- الخزائن والصناديق: ${cashDrawers.length} خزينة
+- حالة المزامنة السحابية: ${firebaseUser && isOnline ? 'متصل سحابياً مع Google Firestore' : 'يعمل محلياً'}
+`.trim();
+    }
+
+    try {
+      const resp = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: trimmed,
+          history: aiChatHistory.slice(-8).map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            text: m.text,
+          })),
+          systemContext,
+          preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
+        }),
+      });
+
+      const data = await resp.json();
+
+      if (!resp.ok || !data.ok) {
+        const errMsg = data?.error || 'تعذر الاتصال بخدمة الذكاء الاصطناعي (Gemini).';
+        console.warn('[TajerSoft Client AI] Server returned error, activating fallback guide:', errMsg);
+
+        const fallbackGuide = generateSupportAssistantReply(trimmed, {
+          storeName: activeCompany?.name || storeSettings.storeName || 'تاجر سوفت',
+          activeCurrency: selectedCurrency,
+          sarRate: getCurrencyRateInYER('SAR'),
+          usdRate: getCurrencyRateInYER('USD'),
+          productsCount: products.length,
+          accountsCount: accounts.length,
+          invoicesCount: invoices.length,
+          vouchersCount: vouchers.length,
+          warehouseAlertsCount: warehouseAlerts.length,
+          pinEnabled: Boolean(securitySettings.pinEnabled),
+        });
+
+        const fallbackMsgText = `⚠️ تعذر استلام رد مباشر من Gemini API: ${errMsg}\n\n💡 (إليك الدليل الإرشادي الاحتياطي):\n${fallbackGuide.intro}\n\n${fallbackGuide.steps.map((s, idx) => `${idx + 1}. ${s}`).join('\n')}`;
+
+        const fallbackAssistantMsg: AiChatMessage = {
+          id: `msg-fallback-${Date.now()}`,
+          role: 'assistant',
+          text: fallbackMsgText,
+          timestamp: new Date().toISOString(),
+          isFallback: true,
+          errorMessage: errMsg,
+          suggestedActions: fallbackGuide.actions,
+        };
+
+        const updated = [...nextHistory, fallbackAssistantMsg];
+        setAiChatHistory(updated);
+        try {
+          localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(updated));
+        } catch {}
+        return { ok: false, error: errMsg, reply: fallbackMsgText };
+      }
+
+      const assistantMsg: AiChatMessage = {
+        id: `msg-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        text: data.reply || 'تم استلام الرد بنجاح.',
+        timestamp: new Date().toISOString(),
+        dialect: storeSettings.aiAssistantPreferredDialect || 'auto',
+        suggestedActions: Array.isArray(data.suggestedActions) ? data.suggestedActions : [],
+        modelUsed: data.model || 'gemini-2.5-flash',
+        isFallback: false,
+      };
+
+      const finalHistory = [...nextHistory, assistantMsg];
+      setAiChatHistory(finalHistory);
+      try {
+        localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(finalHistory));
+      } catch {}
+
+      return { ok: true, reply: assistantMsg.text };
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : 'حدث انقطاع في الاتصال بالخادم.';
+      console.error('[TajerSoft Client AI] Network failure calling /api/ai/chat:', e);
+
+      const fallbackGuide = generateSupportAssistantReply(trimmed, {
+        storeName: activeCompany?.name || storeSettings.storeName || 'تاجر سوفت',
+        activeCurrency: selectedCurrency,
+        sarRate: getCurrencyRateInYER('SAR'),
+        usdRate: getCurrencyRateInYER('USD'),
+        productsCount: products.length,
+        accountsCount: accounts.length,
+        invoicesCount: invoices.length,
+        vouchersCount: vouchers.length,
+        warehouseAlertsCount: warehouseAlerts.length,
+        pinEnabled: Boolean(securitySettings.pinEnabled),
+      });
+
+      const fallbackMsgText = `⚠️ انقطاع اتصال أو خطأ شبكة: ${errMsg}\n\n💡 (إليك الدليل الإرشادي الاحتياطي):\n${fallbackGuide.intro}\n\n${fallbackGuide.steps.map((s, idx) => `${idx + 1}. ${s}`).join('\n')}`;
+
+      const errorMsg: AiChatMessage = {
+        id: `msg-err-${Date.now()}`,
+        role: 'assistant',
+        text: fallbackMsgText,
+        timestamp: new Date().toISOString(),
+        isFallback: true,
+        errorMessage: errMsg,
+        suggestedActions: fallbackGuide.actions,
+      };
+
+      const updated = [...nextHistory, errorMsg];
+      setAiChatHistory(updated);
+      try {
+        localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(updated));
+      } catch {}
+      return { ok: false, error: errMsg, reply: fallbackMsgText };
+    }
+  };
+
+  const clearAiChatHistory = () => {
+    setAiChatHistory([]);
+    try {
+      localStorage.removeItem('tajer_ai_chat_history_v1');
+    } catch {}
+  };
+
+  const exportAiChatHistory = () => {
+    if (aiChatHistory.length === 0) return;
+    const lines = [
+      `=== سجل محادثات مساعد تاجر سوفت الذكي ===`,
+      `تاريخ التصدير: ${new Date().toLocaleString('ar-YE')}`,
+      `الشركة: ${activeCompany?.name || storeSettings.storeName}`,
+      `---------------------------------------------`,
+      ...aiChatHistory.map(
+        (m) =>
+          `[${new Date(m.timestamp).toLocaleTimeString('ar-YE')}] ${
+            m.role === 'user' ? 'التاجر' : 'مساعد تاجر سوفت'
+          }:\n${m.text}\n`
+      ),
+    ];
+    const content = lines.join('\n');
+    triggerSafeFileDownload(
+      content,
+      `tajer-soft-ai-chat-${new Date().toISOString().split('T')[0]}.txt`,
+      'text/plain;charset=utf-8'
+    );
+  };
+
   const resetToDefaults = () => {
     setProducts(initialProducts);
     setWarehouses(initialWarehouses);
@@ -14812,6 +15031,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         testCloudDatabaseConnection,
         isDbModalOpen,
         setIsDbModalOpen,
+        isAiAssistantOpen,
+        setIsAiAssistantOpen,
+        aiChatHistory,
+        sendAiMessage,
+        clearAiChatHistory,
+        exportAiChatHistory,
         addCashDrawer,
         updateCashDrawer,
         deleteCashDrawer,

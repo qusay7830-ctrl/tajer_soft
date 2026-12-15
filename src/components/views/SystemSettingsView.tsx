@@ -44,6 +44,7 @@ import { NetworkSubscriptionsPanel } from '../settings/NetworkSubscriptionsPanel
 import { AccountLoginSyncPanel } from '../settings/AccountLoginSyncPanel';
 import { BackupRestorePanel } from '../settings/BackupRestorePanel';
 import { CompanyProfilesPanel } from '../settings/CompanyProfilesPanel';
+import { AiAssistantSettingsPanel } from '../settings/AiAssistantSettingsPanel';
 import { ActiveSettingsModal, SettingsModalsHub } from '../settings/SettingsModalsHub';
 import { ChartOfAccountsModal } from '../modals/ChartOfAccountsModal';
 import { YearEndClosingModal } from '../modals/YearEndClosingModal';
@@ -120,7 +121,7 @@ function getParentCategoryForSection(sec: SettingsSectionId): SettingsCategoryId
   if (sec === 'identity' || sec === 'companies' || sec === 'branches' || sec === 'accounting') {
     return 'company_branches';
   }
-  if (sec === 'account_login' || sec === 'backup_restore' || sec === 'network_subscriptions') {
+  if (sec === 'account_login' || sec === 'ai_assistant' || sec === 'backup_restore' || sec === 'network_subscriptions') {
     return 'account_sync';
   }
   if (sec === 'admin_center' || sec === 'security') {
@@ -377,6 +378,8 @@ export const SystemSettingsView: React.FC = () => {
               onNotify={showToast}
               onSwitchSection={(secId) => openSectionScreen(secId)}
             />
+          ) : activeSection === 'ai_assistant' ? (
+            <AiAssistantSettingsPanel onNotify={showToast} />
           ) : activeSection === 'backup_restore' ? (
             <BackupRestorePanel
               onNotify={showToast}
