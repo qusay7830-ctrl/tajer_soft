@@ -535,6 +535,15 @@ export interface AiChatMessage {
   isFallback?: boolean;
   errorMessage?: string;
   modelUsed?: string;
+  imageAttachment?: {
+    url: string; // base64 preview data URL
+    name?: string;
+    size?: number;
+  };
+  audioAttachment?: {
+    url?: string;
+    duration?: number;
+  };
 }
 
 export interface InvoiceDraftRecord {

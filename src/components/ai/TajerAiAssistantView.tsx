@@ -16,7 +16,6 @@ import {
   Languages,
   Smile,
   Mic,
-  MicOff,
   Info,
   X,
   Users,
@@ -32,9 +31,12 @@ import {
   ChevronLeft,
   ShieldCheck,
   ExternalLink,
+  ImagePlus,
+  ZoomIn,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useSystemNavigation } from '../../utils/useSystemNavigation';
+import { FormattedAiMessageContent } from './FormattedAiMessageContent';
 
 interface TajerAiAssistantViewProps {
   onBack?: () => void;
@@ -75,7 +77,6 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
   const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
-  const [isListening, setIsListening] = useState(false);
   const [notificationsMuted, setNotificationsMuted] = useState(false);
   const [apiStatus, setApiStatus] = useState<{
     ok: boolean;
@@ -83,6 +84,24 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
     model?: string;
     hasApiKey?: boolean;
   } | null>(null);
+
+  // إرفاق وتحليل الصور (Image Attachment & Analysis)
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedImage, setSelectedImage] = useState<{
+    data: string;
+    mimeType: string;
+    name: string;
+    size: number;
+  } | null>(null);
+  const [previewModalImage, setPreviewModalImage] = useState<string | null>(null);
+
+  // تسجيل وتحليل الصوت الحقيقي (MediaRecorder Audio Analysis)
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [recordingDuration, setRecordingDuration] = useState(0);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerIntervalRef = useRef<any>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -248,15 +267,168 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
 
   const currentDialect = storeSettings.aiAssistantPreferredDialect || 'auto';
 
-  const handleSendMessage = async (customText?: string) => {
-    const textToSend = customText || inputMessage;
-    if (!textToSend.trim() || isSending) return;
+  // معالجة اختيار وإرفاق الصورة (Image Selection)
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      setSelectedImage({
+        data: result,
+        mimeType: file.type || 'image/jpeg',
+        name: file.name,
+        size: file.size,
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRemoveSelectedImage = () => {
+    setSelectedImage(null);
+  };
+
+  // معالجة تسجيل وتحليل الصوت الحقيقي (MediaRecorder)
+  const startAudioRecording = async () => {
+    setRecordingError(null);
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setRecordingError('المتصفح الحالي لا يدعم تسجيل الصوت.');
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let mimeType = 'audio/webm';
+      if (typeof MediaRecorder !== 'undefined') {
+        if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+          mimeType = 'audio/webm;codecs=opus';
+        } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+          mimeType = 'audio/mp4';
+        } else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) {
+          mimeType = 'audio/ogg;codecs=opus';
+        }
+      }
+
+      const recorder = new MediaRecorder(stream, { mimeType });
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.start(200);
+      mediaRecorderRef.current = recorder;
+      setIsRecordingAudio(true);
+      setRecordingDuration(0);
+
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+      }
+      timerIntervalRef.current = setInterval(() => {
+        setRecordingDuration((prev) => prev + 1);
+      }, 1000);
+    } catch (err: unknown) {
+      console.warn('[Tajer AI] Microphone access denied or error:', err);
+      setRecordingError('تعذر الوصول إلى الميكروفون. يرجى التأكد من السماح بالصلاحيات.');
+      setTimeout(() => setRecordingError(null), 4000);
+    }
+  };
+
+  const stopAndCancelAudioRecording = () => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+      mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
+    }
+    setIsRecordingAudio(false);
+    setRecordingDuration(0);
+    audioChunksRef.current = [];
+  };
+
+  const stopAndSendAudioRecording = () => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+    }
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === 'inactive') {
+      setIsRecordingAudio(false);
+      return;
+    }
+
+    const durationSec = recordingDuration;
+
+    recorder.onstop = () => {
+      recorder.stream.getTracks().forEach((track) => track.stop());
+      const mimeType = recorder.mimeType || 'audio/webm';
+      const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+
+      if (audioBlob.size > 0) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64Audio = reader.result as string;
+          void handleSendMessage('', {
+            audio: {
+              data: base64Audio,
+              mimeType: audioBlob.type || 'audio/webm',
+              duration: durationSec,
+            },
+          });
+        };
+        reader.readAsDataURL(audioBlob);
+      }
+      audioChunksRef.current = [];
+      setIsRecordingAudio(false);
+      setRecordingDuration(0);
+    };
+
+    recorder.stop();
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+        mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  const handleSendMessage = async (
+    customText?: string,
+    extraOptions?: {
+      image?: { data: string; mimeType: string; name?: string; size?: number };
+      audio?: { data: string; mimeType: string; duration?: number };
+    }
+  ) => {
+    const textToSend = customText !== undefined ? customText : inputMessage;
+    const imageToSend = extraOptions?.image || selectedImage;
+    const audioToSend = extraOptions?.audio;
+
+    if (!textToSend.trim() && !imageToSend && !audioToSend) return;
+    if (isSending) return;
 
     setInputMessage('');
+    setSelectedImage(null);
     setEmojiPickerOpen(false);
     setIsSending(true);
 
-    await sendAiMessage(textToSend);
+    await sendAiMessage(textToSend, {
+      image: imageToSend ? { ...imageToSend } : undefined,
+      audio: audioToSend,
+    });
     setIsSending(false);
 
     setTimeout(() => {
@@ -274,43 +446,6 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSendMessage();
-    }
-  };
-
-  const toggleVoiceRecording = () => {
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
-
-    if (SpeechRecognition) {
-      try {
-        const recognition = new SpeechRecognition();
-        recognition.lang = 'ar-YE';
-        recognition.interimResults = false;
-        recognition.maxAlternatives = 1;
-
-        recognition.onstart = () => setIsListening(true);
-        recognition.onend = () => setIsListening(false);
-        recognition.onerror = () => setIsListening(false);
-        recognition.onresult = (event: any) => {
-          const transcript = event.results[0][0].transcript;
-          if (transcript) {
-            setInputMessage((prev) => (prev ? `${prev} ${transcript}` : transcript));
-          }
-        };
-
-        recognition.start();
-      } catch {
-        setIsListening(false);
-        alert('تعذر تشغيل الميكروفون في هذا المتصفح.');
-      }
-    } else {
-      alert('التعرف على الصوت يتطلب متصفحاً حديثاً يدعم ميكروفون الويب.');
     }
   };
 
@@ -617,9 +752,66 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
                       </div>
                     )}
 
-                    <div className="whitespace-pre-wrap break-words leading-relaxed font-sans">
-                      {msg.text}
-                    </div>
+                    {/* عرض الصورة المرفقة إن وجدت في الرسالة */}
+                    {msg.imageAttachment && (
+                      <div className="mb-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewModalImage(msg.imageAttachment?.url || null)}
+                          className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 block max-w-xs cursor-zoom-in transition-transform hover:scale-[1.01]"
+                          title="انقر لتكبير الصورة"
+                        >
+                          <img
+                            src={msg.imageAttachment.url}
+                            alt={msg.imageAttachment.name || 'مرفق للتحليل'}
+                            className="w-full max-h-56 object-cover rounded-xl"
+                          />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1.5 backdrop-blur-[2px]">
+                            <ZoomIn className="w-4 h-4" />
+                            <span>عرض بالحجم الكامل</span>
+                          </div>
+                        </button>
+                        {msg.imageAttachment.name && (
+                          <span className="text-[10px] opacity-75 mt-1 block truncate font-mono">
+                            {msg.imageAttachment.name}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* عرض التسجيل الصوتي إن وجد في الرسالة */}
+                    {msg.audioAttachment && (
+                      <div
+                        className={`mb-2 p-2.5 rounded-xl border max-w-xs space-y-1.5 ${
+                          isUser
+                            ? 'bg-white/10 border-white/20 text-white'
+                            : 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <div className="flex items-center gap-1.5">
+                            <Mic className="w-3.5 h-3.5 text-purple-500 animate-pulse" />
+                            <span>تسجيل صوتي مستلم</span>
+                          </div>
+                          {msg.audioAttachment.duration ? (
+                            <span className="font-mono text-[10px] tabular-nums">
+                              {Math.floor(msg.audioAttachment.duration / 60)}:
+                              {(msg.audioAttachment.duration % 60).toString().padStart(2, '0')}
+                            </span>
+                          ) : null}
+                        </div>
+                        {msg.audioAttachment.url && (
+                          <audio
+                            controls
+                            src={msg.audioAttachment.url}
+                            className="w-full h-8 max-w-full rounded-md"
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    {/* عرض النص المنسق بصرياً (بدون رموز Markdown الخام) */}
+                    <FormattedAiMessageContent content={msg.text} isUser={isUser} />
 
                     {/* أزرار الانتقال المباشر للشاشات في أسفل الرسالة */}
                     {!isUser && Array.isArray(msg.suggestedActions) && msg.suggestedActions.length > 0 && (
@@ -737,63 +929,183 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
             </div>
           )}
 
-          <div className="relative flex items-end gap-2 p-1.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 transition-all">
-            {/* أيقونة تعبيرية Smile */}
-            <button
-              type="button"
-              onClick={() => setEmojiPickerOpen(!emojiPickerOpen)}
-              className={`p-2.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
-                emojiPickerOpen
-                  ? 'text-purple-600 bg-purple-50 dark:bg-purple-950/40'
-                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title="عبارات تعبيرية سريعة"
-              aria-label="عبارات تعبيرية"
-            >
-              <Smile className="w-5 h-5" />
-            </button>
+          {/* حقل ملف مخفي لاختيار الصورة */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleImageSelect}
+          />
 
-            {/* حقل إدخال الرسالة */}
-            <textarea
-              ref={inputRef}
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              onKeyDown={handleKeyDown}
-              rows={1}
-              placeholder="اكتب رسالتك أو استفسارك هنا بأي لغة أو لهجة (Enter للإرسال)..."
-              className="flex-1 max-h-32 min-h-[44px] p-2.5 text-xs sm:text-sm bg-transparent border-0 resize-none focus:outline-hidden text-slate-900 dark:text-white placeholder:text-slate-400 leading-relaxed"
-            />
+          {/* معاينة الصورة المختارة قبل الإرسال */}
+          {selectedImage && (
+            <div className="mb-2 p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-800 shadow-md flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0">
+                  <img
+                    src={selectedImage.data}
+                    alt={selectedImage.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 text-right">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[160px] sm:max-w-xs">
+                      {selectedImage.name}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[10px] font-bold shrink-0">
+                      جاهزة للتحليل 📸
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    {(selectedImage.size / 1024).toFixed(0)} KB • قراءة فواتير / أصناف / شاشة
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveSelectedImage}
+                className="p-1.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer shrink-0"
+                title="إزالة الصورة"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-            {/* زر الصوت / الميكروفون */}
-            <button
-              type="button"
-              onClick={toggleVoiceRecording}
-              className={`p-2.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
-                isListening
-                  ? 'bg-rose-500 text-white animate-pulse'
-                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title={isListening ? 'إيقاف التسجيل' : 'تحدث بالصوت'}
-              aria-label="تسجيل صوتي"
-            >
-              {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-            </button>
+          {/* تنبيه خطأ الميكروفون إن وجد */}
+          {recordingError && (
+            <div className="mb-2 px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2">
+              <span>{recordingError}</span>
+              <button onClick={() => setRecordingError(null)} className="p-1 hover:opacity-80">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
-            {/* زر الإرسال */}
-            <button
-              type="button"
-              onClick={() => void handleSendMessage()}
-              disabled={!inputMessage.trim() || isSending}
-              className="w-10 h-10 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:opacity-95 text-white flex items-center justify-center shrink-0 disabled:opacity-40 shadow-sm cursor-pointer transition-all active:scale-95"
-              aria-label="إرسال الرسالة"
-            >
-              {isSending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Send className="w-4 h-4 -scale-x-100" />
-              )}
-            </button>
-          </div>
+          {/* شريط الإدخال أو شريط التسجيل الصوتي المباشر */}
+          {isRecordingAudio ? (
+            <div className="flex items-center justify-between gap-2 sm:gap-3 p-2 bg-rose-500/10 dark:bg-rose-950/30 border border-rose-500/30 rounded-2xl animate-in fade-in duration-200">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative flex items-center justify-center shrink-0">
+                  <div className="w-4 h-4 rounded-full bg-rose-500 animate-ping absolute" />
+                  <div className="w-3.5 h-3.5 rounded-full bg-rose-600 relative" />
+                </div>
+                <div className="text-right min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black text-rose-600 dark:text-rose-400 truncate">
+                      جاري تسجيل صوتك...
+                    </span>
+                    <span className="font-mono text-xs font-black px-2 py-0.5 rounded-md bg-rose-200/60 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 shrink-0">
+                      {Math.floor(recordingDuration / 60)}:
+                      {(recordingDuration % 60).toString().padStart(2, '0')}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+                    تحدث بطلبك التجاري أو المحاسبي وسيقوم المساعد بتفريغه وتحليله
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* إلغاء التسجيل */}
+                <button
+                  type="button"
+                  onClick={stopAndCancelAudioRecording}
+                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-rose-50 text-rose-600 text-xs font-bold flex items-center gap-1 border border-rose-200 dark:border-rose-900 transition-all cursor-pointer"
+                  title="إلغاء التسجيل"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">إلغاء</span>
+                </button>
+
+                {/* إرسال التسجيل الصوتي للتحليل */}
+                <button
+                  type="button"
+                  onClick={stopAndSendAudioRecording}
+                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-black flex items-center gap-1.5 shadow-sm hover:opacity-95 transition-all cursor-pointer"
+                  title="إرسال الصوت للتحليل"
+                >
+                  <Send className="w-3.5 h-3.5 -scale-x-100" />
+                  <span>إرسال</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="relative flex items-end gap-1.5 sm:gap-2 p-1.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 transition-all">
+              {/* أيقونة تعبيرية Smile */}
+              <button
+                type="button"
+                onClick={() => setEmojiPickerOpen(!emojiPickerOpen)}
+                className={`p-2 sm:p-2.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
+                  emojiPickerOpen
+                    ? 'text-purple-600 bg-purple-50 dark:bg-purple-950/40'
+                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title="عبارات تعبيرية سريعة"
+                aria-label="عبارات تعبيرية"
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+
+              {/* زر إرفاق صورة بجانب الميكروفون */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className={`p-2 sm:p-2.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
+                  selectedImage
+                    ? 'text-purple-600 bg-purple-100 dark:bg-purple-950/60 ring-1 ring-purple-400'
+                    : 'text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title="إرفاق صورة أو فاتورة أو لقطة شاشة للتحليل"
+                aria-label="إرفاق صورة"
+              >
+                <ImagePlus className="w-5 h-5" />
+              </button>
+
+              {/* حقل إدخال الرسالة */}
+              <textarea
+                ref={inputRef}
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                onKeyDown={handleKeyDown}
+                rows={1}
+                placeholder={
+                  selectedImage
+                    ? 'اكتب توجيهات لتحليل الصورة (أو اضغط إرسال مباشرة)...'
+                    : 'اكتب استفسارك هنا، أو أرفق صورة، أو سجل صوتاً...'
+                }
+                className="flex-1 max-h-32 min-h-[44px] p-2 text-xs sm:text-sm bg-transparent border-0 resize-none focus:outline-hidden text-slate-900 dark:text-white placeholder:text-slate-400 leading-relaxed"
+              />
+
+              {/* زر الصوت / الميكروفون الحقيقي */}
+              <button
+                type="button"
+                onClick={startAudioRecording}
+                className="p-2 sm:p-2.5 rounded-xl text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                title="تسجيل صوتي للتحليل والفهم التجاري"
+                aria-label="تسجيل صوتي"
+              >
+                <Mic className="w-5 h-5" />
+              </button>
+
+              {/* زر الإرسال */}
+              <button
+                type="button"
+                onClick={() => void handleSendMessage()}
+                disabled={(!inputMessage.trim() && !selectedImage) || isSending}
+                className="w-10 h-10 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:opacity-95 text-white flex items-center justify-center shrink-0 disabled:opacity-40 shadow-sm cursor-pointer transition-all active:scale-95"
+                aria-label="إرسال الرسالة"
+              >
+                {isSending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4 -scale-x-100" />
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </footer>
 
@@ -1035,6 +1347,35 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
                 مسح
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. نافذة تكبير الصورة المرفقة (Image Lightbox Modal) */}
+      {previewModalImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[250] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200 cursor-zoom-out"
+          onClick={() => setPreviewModalImage(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[92vh] flex flex-col items-center cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewModalImage(null)}
+              className="absolute -top-10 left-0 p-2 rounded-full bg-white/20 hover:bg-white/30 text-white cursor-pointer transition-colors"
+              aria-label="إغلاق المعاينة"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={previewModalImage}
+              alt="معاينة مكبرة"
+              className="max-w-full max-h-[84vh] object-contain rounded-2xl shadow-2xl border border-white/10"
+            />
           </div>
         </div>
       )}

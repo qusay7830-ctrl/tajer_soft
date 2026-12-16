@@ -725,7 +725,13 @@ interface AppContextType {
   isAiAssistantOpen: boolean;
   setIsAiAssistantOpen: (open: boolean) => void;
   aiChatHistory: AiChatMessage[];
-  sendAiMessage: (message: string) => Promise<{ ok: boolean; reply?: string; error?: string }>;
+  sendAiMessage: (
+    message: string,
+    options?: {
+      image?: { data: string; mimeType: string; name?: string; size?: number };
+      audio?: { data: string; mimeType: string; duration?: number };
+    }
+  ) => Promise<{ ok: boolean; reply?: string; error?: string }>;
   clearAiChatHistory: () => void;
   exportAiChatHistory: () => void;
 
@@ -9943,24 +9949,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const sendAiMessage = async (
-    userText: string
+    userText: string,
+    options?: {
+      image?: { data: string; mimeType: string; name?: string; size?: number };
+      audio?: { data: string; mimeType: string; duration?: number };
+    }
   ): Promise<{ ok: boolean; reply?: string; error?: string }> => {
-    const trimmed = userText.trim();
-    if (!trimmed) {
-      return { ok: false, error: 'الرسالة فارغة' };
+    const trimmed = (userText || '').trim();
+    const hasImage = Boolean(options?.image?.data);
+    const hasAudio = Boolean(options?.audio?.data);
+
+    if (!trimmed && !hasImage && !hasAudio) {
+      return { ok: false, error: 'الرجاء إدخال رسالة أو إرفاق صورة أو تسجيل صوتي.' };
+    }
+
+    let displayText = trimmed;
+    if (!displayText) {
+      if (hasImage) displayText = '📷 [صورة مرفقة للتحليل]';
+      else if (hasAudio) displayText = '🎙️ [تسجيل صوتي للتحليل]';
     }
 
     const userMsg: AiChatMessage = {
       id: `msg-user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       role: 'user',
-      text: trimmed,
+      text: displayText,
       timestamp: new Date().toISOString(),
+      imageAttachment: options?.image
+        ? {
+            url: options.image.data,
+            name: options.image.name,
+            size: options.image.size,
+          }
+        : undefined,
+      audioAttachment: options?.audio
+        ? {
+            url: options.audio.data,
+            duration: options.audio.duration,
+          }
+        : undefined,
     };
 
     const nextHistory = [...aiChatHistory, userMsg];
     setAiChatHistory(nextHistory);
     try {
-      localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(nextHistory));
+      const safeHistory = nextHistory.map((m) => {
+        if (m.imageAttachment && m.imageAttachment.url && m.imageAttachment.url.length > 50000) {
+          return {
+            ...m,
+            imageAttachment: {
+              ...m.imageAttachment,
+              url: m.imageAttachment.url.slice(0, 100),
+            },
+          };
+        }
+        if (m.audioAttachment && m.audioAttachment.url && m.audioAttachment.url.length > 50000) {
+          return {
+            ...m,
+            audioAttachment: {
+              ...m.audioAttachment,
+              url: undefined,
+            },
+          };
+        }
+        return m;
+      });
+      localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(safeHistory));
     } catch {
       // quota safeguard
     }
@@ -9991,7 +10044,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
-      const chatPayload = {
+      const chatPayload: {
+        message: string;
+        history: Array<{ role: 'model' | 'user'; text: string }>;
+        systemContext: string;
+        preferredDialect: string;
+        image?: { data: string; mimeType?: string; name?: string; size?: number };
+        audio?: { data: string; mimeType?: string; duration?: number };
+      } = {
         message: trimmed,
         history: aiChatHistory.slice(-8).map((m) => ({
           role: m.role === 'assistant' ? 'model' : 'user',
@@ -10000,6 +10060,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         systemContext,
         preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
       };
+
+      if (options?.image?.data) {
+        chatPayload.image = {
+          data: options.image.data,
+          mimeType: options.image.mimeType || 'image/jpeg',
+          name: options.image.name,
+          size: options.image.size,
+        };
+      }
+
+      if (options?.audio?.data) {
+        chatPayload.audio = {
+          data: options.audio.data,
+          mimeType: options.audio.mimeType || 'audio/webm',
+          duration: options.audio.duration,
+        };
+      }
 
       let resp = await fetch('/api/chat', {
         method: 'POST',
