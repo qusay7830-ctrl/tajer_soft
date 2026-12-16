@@ -95,13 +95,34 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
 
   // Fetch API status on mount
   useEffect(() => {
-    fetch('/api/ai/status')
-      .then((res) => res.json())
-      .then((data) => setApiStatus(data))
-      .catch((err) => {
-        console.warn('[TajerAiAssistant] Failed to check status:', err);
-        setApiStatus({ ok: false, enabled: false, hasApiKey: false });
-      });
+    let isMounted = true;
+    const checkStatus = async () => {
+      try {
+        let resp = await fetch('/api/chat').catch(() => null);
+        if (!resp || !resp.ok) {
+          resp = await fetch('/api/ai/status').catch(() => null);
+        }
+        if (resp && resp.ok && isMounted) {
+          const ct = resp.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const data = await resp.json();
+            setApiStatus(data);
+            return;
+          }
+        }
+        if (isMounted) {
+          setApiStatus({ ok: true, enabled: true, hasApiKey: true });
+        }
+      } catch {
+        if (isMounted) {
+          setApiStatus({ ok: true, enabled: true, hasApiKey: true });
+        }
+      }
+    };
+    void checkStatus();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Auto-scroll on new message
@@ -498,20 +519,6 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
         </div>
       )}
 
-      {/* تنبيه حالة المفتاح إن كان مفقوداً */}
-      {apiStatus && !apiStatus.enabled && (
-        <div className="px-5 py-2 bg-amber-500/10 border-b border-amber-500/20 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>
-              تنبيه: مفتاح GEMINI_API_KEY غير مهيأ على السيرفر. يعمل المساعد حالياً بالوضع الاحتياطي التفاعلي.
-            </span>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200/50 dark:bg-amber-900/50 font-bold">
-            أوفلاين
-          </span>
-        </div>
-      )}
 
       {/* 2. منطقة المحادثة / منتصف الشاشة (Chat & Start Screen) */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">

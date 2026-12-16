@@ -9991,25 +9991,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
-      const resp = await fetch('/api/ai/chat', {
+      const chatPayload = {
+        message: trimmed,
+        history: aiChatHistory.slice(-8).map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          text: m.text,
+        })),
+        systemContext,
+        preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
+      };
+
+      let resp = await fetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          message: trimmed,
-          history: aiChatHistory.slice(-8).map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            text: m.text,
-          })),
-          systemContext,
-          preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
-        }),
-      });
+        body: JSON.stringify(chatPayload),
+      }).catch(() => null);
 
-      const data = await resp.json();
+      // If /api/chat wasn't successful, try /api/ai/chat
+      if (!resp || !resp.ok) {
+        const fallbackResp = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(chatPayload),
+        }).catch(() => null);
+        if (fallbackResp && fallbackResp.ok) {
+          resp = fallbackResp;
+        }
+      }
 
-      if (!resp.ok || !data.ok) {
+      let data: any = null;
+      if (resp) {
+        const ct = resp.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          try {
+            data = await resp.json();
+          } catch {
+            data = null;
+          }
+        } else {
+          const text = await resp.text();
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = null;
+          }
+        }
+      }
+
+      if (!resp || !resp.ok || !data || !data.ok) {
         const errMsg = data?.error || 'تعذر الاتصال بخدمة الذكاء الاصطناعي (Gemini).';
         console.warn('[TajerSoft Client AI] Server returned error, activating fallback guide:', errMsg);
 

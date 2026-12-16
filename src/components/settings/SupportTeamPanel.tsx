@@ -163,19 +163,49 @@ export const SupportTeamPanel: React.FC<SupportTeamPanelProps> = ({
 السنة المالية: ${storeSettings.activeFiscalYear || '2026'}
 `.trim();
 
-      const resp = await fetch('/api/ai/chat', {
+      const chatPayload = {
+        message: query,
+        systemContext,
+        preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
+      };
+
+      let resp = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: query,
-          systemContext,
-          preferredDialect: storeSettings.aiAssistantPreferredDialect || 'auto',
-        }),
-      });
+        body: JSON.stringify(chatPayload),
+      }).catch(() => null);
 
-      const data = await resp.json();
+      if (!resp || !resp.ok) {
+        const fallbackResp = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(chatPayload),
+        }).catch(() => null);
+        if (fallbackResp && fallbackResp.ok) {
+          resp = fallbackResp;
+        }
+      }
 
-      if (resp.ok && data.ok && data.reply) {
+      let data: any = null;
+      if (resp) {
+        const ct = resp.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          try {
+            data = await resp.json();
+          } catch {
+            data = null;
+          }
+        } else {
+          const text = await resp.text();
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = null;
+          }
+        }
+      }
+
+      if (resp && resp.ok && data && data.ok && data.reply) {
         const botMsg: SupportMessage = {
           id: `bot-${Date.now() + 1}`,
           sender: 'assistant',
