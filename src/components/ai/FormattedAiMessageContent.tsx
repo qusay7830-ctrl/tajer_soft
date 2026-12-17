@@ -1,8 +1,10 @@
 import React from 'react';
+import { CheckCircle2, AlertTriangle, Lightbulb, HelpCircle } from 'lucide-react';
 
 interface FormattedAiMessageContentProps {
   content: string;
   isUser?: boolean;
+  hideFollowUpSection?: boolean;
 }
 
 /**
@@ -71,6 +73,7 @@ function renderInlineFormatting(text: string, isUser = false): React.ReactNode[]
 export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps> = ({
   content,
   isUser = false,
+  hideFollowUpSection = false,
 }) => {
   if (!content) return null;
 
@@ -80,12 +83,32 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
 
   let i = 0;
   let elementKey = 0;
+  let skippingFollowUps = false;
 
   while (i < rawLines.length) {
     const line = rawLines[i];
     const trimmed = line.trim();
 
-    // 1. Skip completely empty lines, but add spacing if needed
+    // Check if we reached the follow-up section and should hide it from static text
+    if (/أسئلة متابعة|متابعة مقترحة/i.test(trimmed)) {
+      if (hideFollowUpSection) {
+        skippingFollowUps = true;
+        i++;
+        continue;
+      }
+    }
+
+    if (skippingFollowUps) {
+      // Keep skipping until the end of follow-up section or a new heading
+      if (trimmed.startsWith('#') && !/أسئلة متابعة/i.test(trimmed)) {
+        skippingFollowUps = false;
+      } else {
+        i++;
+        continue;
+      }
+    }
+
+    // 1. Skip completely empty lines
     if (!trimmed) {
       i++;
       continue;
@@ -106,6 +129,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
     // 3. Headings (###, ##, #)
     const h3Match = trimmed.match(/^###\s+(.*)/);
     if (h3Match) {
+      const headingText = h3Match[1].replace(/^\*\*|\*\*$/g, '');
       elements.push(
         <div key={`h3-${elementKey++}`} className="pt-2 pb-1">
           <div
@@ -113,7 +137,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
               isUser ? 'text-white' : 'text-slate-900 dark:text-white'
             }`}
           >
-            {renderInlineFormatting(h3Match[1], isUser)}
+            {renderInlineFormatting(headingText, isUser)}
           </div>
         </div>
       );
@@ -123,6 +147,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
 
     const h2Match = trimmed.match(/^##\s+(.*)/);
     if (h2Match) {
+      const headingText = h2Match[1].replace(/^\*\*|\*\*$/g, '');
       elements.push(
         <div key={`h2-${elementKey++}`} className="pt-2.5 pb-1">
           <div
@@ -130,7 +155,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
               isUser ? 'text-white' : 'text-purple-700 dark:text-purple-300'
             }`}
           >
-            {renderInlineFormatting(h2Match[1], isUser)}
+            {renderInlineFormatting(headingText, isUser)}
           </div>
         </div>
       );
@@ -140,6 +165,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
 
     const h1Match = trimmed.match(/^#\s+(.*)/);
     if (h1Match) {
+      const headingText = h1Match[1].replace(/^\*\*|\*\*$/g, '');
       elements.push(
         <div key={`h1-${elementKey++}`} className="pt-3 pb-1.5">
           <h2
@@ -149,7 +175,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
                 : 'border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white'
             }`}
           >
-            {renderInlineFormatting(h1Match[1], isUser)}
+            {renderInlineFormatting(headingText, isUser)}
           </h2>
         </div>
       );
@@ -169,29 +195,29 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
         const headerRow = tableLines[0]
           .slice(1, -1)
           .split('|')
-          .map((c) => c.trim());
+          .map((c) => c.trim().replace(/^\*\*|\*\*$/g, ''));
         // Row 1 is usually separator (|---|---|), subsequent rows are data
         const dataRows = tableLines.slice(1).filter((r) => !/^\|[\s\-:|]+\|$/.test(r));
 
         elements.push(
           <div
             key={`table-${elementKey++}`}
-            className="my-2.5 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs"
+            className="my-3 overflow-x-auto rounded-2xl border border-purple-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900"
           >
             <table className="w-full text-right text-[11px] sm:text-xs border-collapse">
               <thead>
-                <tr className="bg-purple-50 dark:bg-purple-950/40 border-b border-slate-200 dark:border-slate-800">
+                <tr className="bg-gradient-to-r from-purple-50 via-indigo-50/50 to-blue-50/50 dark:from-purple-950/60 dark:via-indigo-950/40 dark:to-blue-950/30 border-b border-purple-200 dark:border-slate-800">
                   {headerRow.map((h, hIdx) => (
                     <th
                       key={hIdx}
-                      className="p-2 font-bold text-slate-900 dark:text-white whitespace-nowrap"
+                      className="p-2.5 font-black text-purple-900 dark:text-purple-200 whitespace-nowrap"
                     >
                       {renderInlineFormatting(h, isUser)}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {dataRows.map((dRow, rIdx) => {
                   const cells = dRow
                     .slice(1, -1)
@@ -200,10 +226,10 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
                   return (
                     <tr
                       key={rIdx}
-                      className="border-b border-slate-100 dark:border-slate-800/60 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                      className="even:bg-slate-50/70 dark:even:bg-slate-800/30 hover:bg-purple-50/40 dark:hover:bg-purple-950/20 transition-colors"
                     >
                       {cells.map((cell, cIdx) => (
-                        <td key={cIdx} className="p-2 text-slate-700 dark:text-slate-200">
+                        <td key={cIdx} className="p-2.5 text-slate-700 dark:text-slate-200 font-medium">
                           {renderInlineFormatting(cell, isUser)}
                         </td>
                       ))}
@@ -218,7 +244,78 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
       }
     }
 
-    // 5. Numbered List or Steps (e.g., "1. " or "الخطوة 1: ")
+    // 5. Special Accounting Cards (Confirmed Data, Accounting Warning, Commercial Suggestions)
+    const isConfirmedCard =
+      trimmed.startsWith('✅') ||
+      trimmed.includes('البيانات المؤكدة') ||
+      trimmed.includes('المعلومات المؤكدة');
+    const isAccountingWarning =
+      trimmed.startsWith('⚠️') ||
+      trimmed.includes('تأكيد محاسبي') ||
+      trimmed.includes('تنبيه محاسبي');
+    const isCommercialSuggestion =
+      trimmed.startsWith('💡') ||
+      trimmed.includes('التوصيات والاقتراحات') ||
+      trimmed.includes('مقترحات تجارية');
+
+    if (!isUser && isConfirmedCard) {
+      elements.push(
+        <div
+          key={`confirmed-${elementKey++}`}
+          className="my-2.5 p-3 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/60 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200 dark:border-emerald-800/70 shadow-xs"
+        >
+          <div className="flex items-center gap-1.5 font-black text-xs text-emerald-800 dark:text-emerald-300 pb-1">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>بيانات مؤكدة ومستخرجة</span>
+          </div>
+          <div className="text-slate-800 dark:text-slate-200 text-xs sm:text-[12.5px] leading-relaxed">
+            {renderInlineFormatting(trimmed.replace(/^[✅\s*]+/, ''), isUser)}
+          </div>
+        </div>
+      );
+      i++;
+      continue;
+    }
+
+    if (!isUser && isAccountingWarning) {
+      elements.push(
+        <div
+          key={`warning-${elementKey++}`}
+          className="my-2.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 shadow-xs space-y-1"
+        >
+          <div className="flex items-center gap-1.5 font-black text-xs text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>تأكيد محاسبي مطلوب قبل الترحيل</span>
+          </div>
+          <p className="text-[11.5px] sm:text-xs leading-relaxed text-amber-900/90 dark:text-amber-100 font-medium">
+            {renderInlineFormatting(trimmed.replace(/^[⚠️\s*]+/, ''), isUser)}
+          </p>
+        </div>
+      );
+      i++;
+      continue;
+    }
+
+    if (!isUser && isCommercialSuggestion) {
+      elements.push(
+        <div
+          key={`suggestion-${elementKey++}`}
+          className="my-2.5 p-3 rounded-2xl bg-gradient-to-r from-purple-50/90 via-indigo-50/50 to-blue-50/50 dark:from-purple-950/40 dark:via-indigo-950/30 dark:to-blue-950/20 border border-purple-200 dark:border-purple-800/60 shadow-xs"
+        >
+          <div className="flex items-center gap-1.5 font-black text-xs text-purple-800 dark:text-purple-300 pb-1">
+            <Lightbulb className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+            <span>توصيات واقتراحات تجارية</span>
+          </div>
+          <div className="text-slate-800 dark:text-slate-200 text-xs sm:text-[12.5px] leading-relaxed">
+            {renderInlineFormatting(trimmed.replace(/^[💡\s*]+/, ''), isUser)}
+          </div>
+        </div>
+      );
+      i++;
+      continue;
+    }
+
+    // 6. Numbered List or Steps (e.g., "1. " or "الخطوة 1: ")
     const orderedMatch = trimmed.match(/^(\d+)[\.\)]\s+(.*)/);
     if (orderedMatch) {
       elements.push(
@@ -241,7 +338,7 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
       continue;
     }
 
-    // 6. Unordered List (e.g., "- " or "* " or "• ")
+    // 7. Unordered List (e.g., "- " or "* " or "• ")
     const unorderedMatch = trimmed.match(/^[-*•]\s+(.*)/);
     if (unorderedMatch) {
       elements.push(
@@ -260,34 +357,26 @@ export const FormattedAiMessageContent: React.FC<FormattedAiMessageContentProps>
       continue;
     }
 
-    // 7. Callout / Quote Block (> text or lines starting with 💡, ⚠️, 🎯)
+    // 8. Callout / Quote Block (> text)
     const quoteMatch = trimmed.match(/^>\s*(.*)/);
-    const isCallout =
-      quoteMatch ||
-      trimmed.startsWith('💡') ||
-      trimmed.startsWith('⚠️') ||
-      trimmed.startsWith('🎯') ||
-      trimmed.startsWith('📌');
-
-    if (isCallout) {
-      const calloutText = quoteMatch ? quoteMatch[1] : trimmed;
+    if (quoteMatch) {
       elements.push(
         <div
           key={`quote-${elementKey++}`}
           className={`my-2 p-2.5 rounded-xl border leading-relaxed text-xs sm:text-[12.5px] ${
             isUser
               ? 'bg-white/10 border-white/20 text-white'
-              : 'bg-gradient-to-r from-purple-50/80 to-blue-50/40 dark:from-purple-950/30 dark:to-blue-950/20 border-purple-200 dark:border-purple-800/60 text-slate-800 dark:text-slate-100 shadow-xs'
+              : 'bg-slate-100/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 shadow-xs'
           }`}
         >
-          {renderInlineFormatting(calloutText, isUser)}
+          {renderInlineFormatting(quoteMatch[1], isUser)}
         </div>
       );
       i++;
       continue;
     }
 
-    // 8. Regular text paragraph
+    // 9. Regular text paragraph
     elements.push(
       <p key={`p-${elementKey++}`} className="leading-relaxed text-xs sm:text-[13px]">
         {renderInlineFormatting(trimmed, isUser)}

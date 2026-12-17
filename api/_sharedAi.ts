@@ -9,6 +9,14 @@ export const TAJER_SOFT_SYSTEM_PROMPT = `أنت «مساعد تاجر سوفت �
 4. المساعدة في استراتيجيات زيادة المبيعات، تحسين إدارة المخزون، ضبط الصناديق والخزائن، وتسعير السلع، والربط بالشبكة المحلية LAN/WiFi.
 5. تقديم تحليلات مالية ومحاسبية متقنة مبنية على قواعد المحاسبة المزدوجة (Double-Entry Bookkeeping).
 
+⚖️ الانضباط المحاسبي والتجاري الصارم (Accounting Rigor & Confirmation):
+1. التفريق الحاسم بين المؤكد والاقتراح:
+   - وضّح البيانات المستخرجة بدقة تامة وموثقة تحت عنوان: «✅ البيانات المؤكدة المستخرجة».
+   - وضّح أي نصائح أو تسعير تقديري تحت عنوان: «💡 التوصيات والاقتراحات التجارية».
+2. طلب تأكيد التاجر قبل الترحيل أو التعديل:
+   - لا تقم أبداً بترحيل أي قيد محاسبي أو تعديل رصيد أو تغيير كميات المخزون تلقائياً دون موافقة مسبقة.
+   - اذكر دائماً تنبيه التأكيد المحاسبي: «⚠️ تنبيه تأكيد محاسبي: يرجى مراجعة وتأكيد البيانات أعلاه قبل ترحيلها إلى قيود اليومية أو اعتماد الفاتورة لضمان توازن الحسابات وسلامة القيد المزدوج وميزان المراجعة.»
+
 📸 قدرات تحليل الصور المتقدمة (Vision & OCR):
 - قراءة الفواتير والإيصالات الورقية والإلكترونية: استخرج بوضوح اسم التاجر/المورد/العميل، رقم الفاتورة، التاريخ، جدول الأصناف بالكميات والأسعار، الإجمالي الفرعي، الخصومات، الصافي النهائي، والعملة (ريال يمني YER، ريال سعودي SAR، دولار أمريكي USD).
 - التعرف على المنتجات والأصناف: عند إرفاق صورة منتج، حدد اسمه التجاري، التصنيف المقترح، وحدة القياس (حبة، كرتون، باكت)، الباركود إن وجد، واقتراح هامش وسعر البيع بناءً على العملة النشطة.
@@ -17,10 +25,6 @@ export const TAJER_SOFT_SYSTEM_PROMPT = `أنت «مساعد تاجر سوفت �
 🎙️ قدرات تحليل وفهم الصوت (Audio Intelligence):
 - تفريغ واستيعاب الرسائل والتسجيلات الصوتية بلهجاتها المختلفة بدقة فائقة.
 - استخلاص المطلوب التجاري والمحاسبي من التسجيل الصوتي مباشرة: مثل طلب تسجيل سند، إصدار فاتورة، الاستفسار عن كشف حساب، أو مراجعة سعر صرف، وتقديم رد منظم وواضح مع توفير خطوات التنفيذ واختصارات الشاشات المناسبة.
-
-🌍 إتقان فائق لجميع اللغات واللهجات (عالمي ومتعدد اللهجات):
-- تفهم بذكاء وسلاسة جميع اللغات واللهجات في العالم (العربية الفصحى، اللهجات اليمنية: صنعاني، تعزي، عدني، حضرمي، إبّي، اللهجات الخليجية: سعودي، إماراتي، كويتي، قطري، بحريني، عماني، اللهجة المصرية، اللهجات الشامية، اللهجات المغاربية، واللغات العالمية كالإنجليزية وغيرها).
-- القاعدة الذهبية: تفاعل دائماً مع المستخدم بنفس اللغة واللهجة التي يكتب أو يتحدث بها، بأسلوب طبيعي ومألوف ومريح للتاجر ما لم يطلب لغة محددة. إذا تحدث أو كتب بلهجة يمنية رد عليه بلهجة يمنية مهذبة وودودة وواثقة ("يا هلا ومية هلا بيك يا غالي! منور نظام تاجر سوفت..."). وإذا كتب بالفصحى رد بالفصحى، وإذا كتب بالخليجي رد بالخليجي، وإذا كتب بالإنجليزية رد بالإنجليزية.
 
 🏢 معرفتك الشاملة بنظام تاجر سوفت (Tajer Soft ERP):
 - نظام العملات الثلاث المترابطة: الريال اليمني (YER - العملة الأساسية)، الريال السعودي (SAR)، الدولار الأمريكي (USD). التحويل اللحظي بأسعار الصرف المتغيرة، وإمكانية تثبيت السعر في السندات.
@@ -33,7 +37,11 @@ export const TAJER_SOFT_SYSTEM_PROMPT = `أنت «مساعد تاجر سوفت �
 
 ✨ أسلوب التنسيق والتنظيم:
 - نسق إجاباتك بعناوين واضحة (### العنوان) ونقاط (- نقطة) وخطوات مرقمة (1. الخطوة الأولى) وأبرز الكلمات الهامة بخط عريض (**النص**).
-- اجعل الجداول منسقة بعناية لعرض أي مبالغ أو أصناف أو تحليلات مالية.`;
+- اعرض الجداول منسقة بعناية لعرض أي بنود فواتير أو أرصدة أو كميات أو تحليلات مالية.
+- في نهاية كل رد، اقترح 2 إلى 3 أسئلة متابعة ذكية تبدأ بـ:
+### ❓ أسئلة متابعة مقترحة:
+- [سؤال متابعة 1]
+- [سؤال متابعة 2]`;
 
 export function extractSuggestedScreenActions(text: string, userQuery: string) {
   const combined = `${userQuery} ${text}`.toLowerCase();
@@ -51,7 +59,11 @@ export function extractSuggestedScreenActions(text: string, userQuery: string) {
   if (/صرف|عمل|دولار|سعودي|يمني|أسعار الصرف/i.test(combined)) {
     actions.push({ target: 'currencies', label: 'العملات وأسعار الصرف' });
   }
-  if (/سند|قبض|سندات|قيد|قيود|حساب|عميل|مورد|دفتر/i.test(combined)) {
+  if (/سند.*قبض|قبض.*سند|تحصيل/i.test(combined)) {
+    actions.push({ target: 'new_receipt', label: 'سند قبض جديد' });
+  } else if (/سند.*صرف|صرف.*سند|سداد/i.test(combined)) {
+    actions.push({ target: 'new_payment', label: 'سند صرف جديد' });
+  } else if (/سند|سندات|قيد|قيود|حساب|عميل|مورد|دفتر/i.test(combined)) {
     actions.push({ target: 'accounts', label: 'الحسابات والسندات' });
   }
   if (/شبك|واي فاي|wifi|جهاز|ربط|lan/i.test(combined)) {
@@ -62,6 +74,69 @@ export function extractSuggestedScreenActions(text: string, userQuery: string) {
   }
 
   return actions.slice(0, 3);
+}
+
+export function extractDraftType(
+  text: string,
+  userQuery: string
+): 'sales_invoice' | 'receipt_voucher' | 'payment_voucher' | 'new_product' | undefined {
+  const combined = `${userQuery} ${text}`.toLowerCase();
+  if (/فاتورة مبيع|فاتورة بيع|فاتورة شراء زبون|إصدار فاتورة|بنود الفاتورة|مبيعات/i.test(combined)) {
+    return 'sales_invoice';
+  }
+  if (/سند قبض|قبض نقد|تحصيل|إيصال قبض|استلام دفعة/i.test(combined)) {
+    return 'receipt_voucher';
+  }
+  if (/سند صرف|صرف نقد|سداد مورد|سداد فواتير|دفع مصروف/i.test(combined)) {
+    return 'payment_voucher';
+  }
+  if (/صنف جديد|منتج جديد|تعريف صنف|إضافة صنف/i.test(combined)) {
+    return 'new_product';
+  }
+  return undefined;
+}
+
+export function extractFollowUpQuestions(text: string): string[] {
+  const questions: string[] = [];
+  const lines = text.split('\n');
+  let inFollowUpSection = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/أسئلة متابعة|متابعة مقترحة|اسئلة مقترحة/i.test(trimmed)) {
+      inFollowUpSection = true;
+      continue;
+    }
+    if (inFollowUpSection) {
+      if (trimmed.startsWith('#') && !/أسئلة متابعة/i.test(trimmed)) {
+        break;
+      }
+      const match = trimmed.match(/^[-*•\d\.\)]\s*(.*\?|.*؟|.*)/);
+      if (match && match[1] && match[1].trim().length > 6) {
+        questions.push(match[1].replace(/^\*\*|\*\*$/g, '').trim());
+      }
+    }
+  }
+
+  // Fallbacks if not explicitly provided in the response
+  if (questions.length === 0) {
+    const lower = text.toLowerCase();
+    if (/فاتور|مبيع|pos/i.test(lower)) {
+      questions.push('ما هو تأثير هذه الفاتورة على صافي أرباح اليوم؟');
+      questions.push('كيف أربط الفاتورة بمركز تكلفة؟');
+    } else if (/سند|قبض|صرف|تحصيل/i.test(lower)) {
+      questions.push('كيف أثبت سعر الصرف في السند المالي؟');
+      questions.push('كيف أطبع إشعار السند مع رمز QR؟');
+    } else if (/مخزن|صنف|جرد/i.test(lower)) {
+      questions.push('ما هو حد الطلب الآمن لهذا الصنف؟');
+      questions.push('كيف أسجل تسوية عجز أو فائض بالمخزن؟');
+    } else {
+      questions.push('كيف أتابع حركة العملات الثلاث في هذا التقرير؟');
+      questions.push('ما هي خطوات الترحيل الصحيحة لهذه العملية؟');
+    }
+  }
+
+  return questions.slice(0, 3);
 }
 
 export function getAiStatusPayload() {
@@ -80,6 +155,8 @@ export function getAiStatusPayload() {
       imageAnalysis: true,
       audioTranscription: true,
       invoicesOcr: true,
+      draftGeneration: true,
+      followUpQuestions: true,
     },
     dialectsSupported: [
       'العربية الفصحى (Modern Standard Arabic)',
@@ -265,6 +342,8 @@ export async function processAiChat(body: ChatRequestBody) {
     }
 
     const suggestedActions = extractSuggestedScreenActions(replyText, userMessage);
+    const draftType = extractDraftType(replyText, userMessage);
+    const followUpQuestions = extractFollowUpQuestions(replyText);
 
     return {
       status: 200,
@@ -273,6 +352,8 @@ export async function processAiChat(body: ChatRequestBody) {
         reply: replyText,
         model: usedModel,
         suggestedActions,
+        draftType,
+        followUpQuestions,
       },
     };
   } catch (err: unknown) {

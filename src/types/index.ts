@@ -535,6 +535,8 @@ export interface AiChatMessage {
   isFallback?: boolean;
   errorMessage?: string;
   modelUsed?: string;
+  draftType?: 'sales_invoice' | 'receipt_voucher' | 'payment_voucher' | 'new_product';
+  followUpQuestions?: string[];
   imageAttachment?: {
     url: string; // base64 preview data URL
     name?: string;

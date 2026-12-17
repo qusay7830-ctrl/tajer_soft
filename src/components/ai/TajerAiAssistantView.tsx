@@ -33,6 +33,12 @@ import {
   ExternalLink,
   ImagePlus,
   ZoomIn,
+  FilePlus2,
+  Receipt,
+  CreditCard,
+  HelpCircle,
+  ChevronDown,
+  MessageSquare,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useSystemNavigation } from '../../utils/useSystemNavigation';
@@ -84,6 +90,25 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
     model?: string;
     hasApiKey?: boolean;
   } | null>(null);
+
+  // قائمة المسودات المفتوحة للمساعد
+  const [activeDraftMenuIndex, setActiveDraftMenuIndex] = useState<number | null>(null);
+
+  // دالة مساعدة لتحديد واجهة المسودة المحاسبية
+  const getDraftInfo = (type?: string) => {
+    switch (type) {
+      case 'sales_invoice':
+        return { label: 'فاتورة مبيعات', icon: FilePlus2, target: 'sales_new' as const, color: 'from-blue-600 to-indigo-600' };
+      case 'receipt_voucher':
+        return { label: 'سند قبض مالي', icon: Receipt, target: 'new_receipt' as const, color: 'from-emerald-600 to-teal-600' };
+      case 'payment_voucher':
+        return { label: 'سند صرف مالي', icon: CreditCard, target: 'new_payment' as const, color: 'from-amber-600 to-orange-600' };
+      case 'new_product':
+        return { label: 'إضافة صنف جديد', icon: Package, target: 'new_product' as const, color: 'from-purple-600 to-indigo-600' };
+      default:
+        return null;
+    }
+  };
 
   // إرفاق وتحليل الصور (Image Attachment & Analysis)
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -810,12 +835,187 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
                       </div>
                     )}
 
-                    {/* عرض النص المنسق بصرياً (بدون رموز Markdown الخام) */}
-                    <FormattedAiMessageContent content={msg.text} isUser={isUser} />
+                    {/* عرض النص المنسق بصرياً (بدون رموز Markdown الخام مع إخفاء قسم المتابعة لجعله تفاعلياً) */}
+                    <FormattedAiMessageContent
+                      content={msg.text}
+                      isUser={isUser}
+                      hideFollowUpSection={!isUser}
+                    />
+
+                    {/* شريط الإجراءات السريعة والمخرجات المنظمة الخاصة بالمساعد */}
+                    {!isUser && (
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                        {/* 1. أزرار الإجراءات السريعة المباشرة (نسخ الملخص + تحويل إلى مسودة + سؤال متابعة) */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {/* زر نسخ الملخص */}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyMessage(msg.text, index)}
+                            className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                            title="نسخ ملخص الرد المحاسبي"
+                          >
+                            {copiedIndex === index ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span className="text-emerald-700 dark:text-emerald-300 font-bold">تم نسخ الملخص ✓</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                                <span>نسخ الملخص</span>
+                              </>
+                            )}
+                          </button>
+
+                          {/* زر تحويل إلى مسودة عملية */}
+                          <div className="relative inline-block">
+                            {(() => {
+                              const draftInfo = getDraftInfo(msg.draftType);
+                              if (draftInfo) {
+                                const DraftIcon = draftInfo.icon;
+                                return (
+                                  <div className="flex items-center rounded-xl overflow-hidden shadow-2xs">
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(draftInfo.target)}
+                                      className={`px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5 bg-gradient-to-r ${draftInfo.color} text-white hover:opacity-95 transition-all active:scale-95 cursor-pointer`}
+                                      title={`فتح ${draftInfo.label}`}
+                                    >
+                                      <DraftIcon className="w-3.5 h-3.5" />
+                                      <span>تحويل إلى {draftInfo.label}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setActiveDraftMenuIndex(
+                                          activeDraftMenuIndex === index ? null : index
+                                        )
+                                      }
+                                      className="px-1.5 py-1.5 bg-indigo-700 text-white hover:bg-indigo-800 border-r border-white/20 transition-colors cursor-pointer"
+                                      title="خيارات المسودات الأخرى"
+                                    >
+                                      <ChevronDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveDraftMenuIndex(
+                                      activeDraftMenuIndex === index ? null : index
+                                    )
+                                  }
+                                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white transition-all active:scale-95 cursor-pointer shadow-2xs"
+                                >
+                                  <FilePlus2 className="w-3.5 h-3.5" />
+                                  <span>تحويل إلى مسودة عملية</span>
+                                  <ChevronDown className="w-3 h-3 text-white/80" />
+                                </button>
+                              );
+                            })()}
+
+                            {/* قائمة خيارات المسودات السريعة */}
+                            {activeDraftMenuIndex === index && (
+                              <div className="absolute top-full mt-1.5 right-0 z-30 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 space-y-1 animate-in fade-in-50 zoom-in-95">
+                                <div className="px-2.5 py-1 text-[10px] font-black text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                                  اختر مسودة العملية لفتحها:
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveDraftMenuIndex(null);
+                                    navigate('sales_new');
+                                  }}
+                                  className="w-full px-2.5 py-1.5 text-[11px] font-bold rounded-xl flex items-center gap-2 hover:bg-purple-50 dark:hover:bg-purple-950/50 text-slate-700 dark:text-slate-200 cursor-pointer text-right"
+                                >
+                                  <FilePlus2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                  <span>مسودة فاتورة مبيعات</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveDraftMenuIndex(null);
+                                    navigate('new_receipt');
+                                  }}
+                                  className="w-full px-2.5 py-1.5 text-[11px] font-bold rounded-xl flex items-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-700 dark:text-slate-200 cursor-pointer text-right"
+                                >
+                                  <Receipt className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span>مسودة سند قبض مالي</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveDraftMenuIndex(null);
+                                    navigate('new_payment');
+                                  }}
+                                  className="w-full px-2.5 py-1.5 text-[11px] font-bold rounded-xl flex items-center gap-2 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-700 dark:text-slate-200 cursor-pointer text-right"
+                                >
+                                  <CreditCard className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                  <span>مسودة سند صرف مالي</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveDraftMenuIndex(null);
+                                    navigate('new_product');
+                                  }}
+                                  className="w-full px-2.5 py-1.5 text-[11px] font-bold rounded-xl flex items-center gap-2 hover:bg-purple-50 dark:hover:bg-purple-950/50 text-slate-700 dark:text-slate-200 cursor-pointer text-right"
+                                >
+                                  <Package className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                  <span>إضافة صنف جديد للمخزون</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* زر سؤال متابعة عام (إذا لم تكن هناك أسئلة مخصصة) */}
+                          {(!msg.followUpQuestions || msg.followUpQuestions.length === 0) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  'أعطني تفاصيل محاسبية إضافية وتوصيات للمخزون والأرباح بناءً على ذلك.'
+                                )
+                              }
+                              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                            >
+                              <HelpCircle className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                              <span>سؤال متابعة</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* 2. رقائق أسئلة المتابعة المقترحة التفاعلية (قابلة للنقر والإرسال الفوري) */}
+                        {Array.isArray(msg.followUpQuestions) && msg.followUpQuestions.length > 0 && (
+                          <div className="pt-1 space-y-1.5">
+                            <div className="text-[10px] font-black text-purple-700 dark:text-purple-300 flex items-center gap-1">
+                              <HelpCircle className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                              <span>أسئلة متابعة مقترحة (انقر للإرسال الفوري):</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {msg.followUpQuestions.map((q, qIdx) => (
+                                <button
+                                  key={qIdx}
+                                  type="button"
+                                  onClick={() => handleSendMessage(q)}
+                                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 bg-gradient-to-r from-purple-50/90 to-indigo-50/90 dark:from-purple-950/40 dark:to-indigo-950/40 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-800/80 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition-all active:scale-95 cursor-pointer shadow-2xs text-right"
+                                  title="إرسال هذا السؤال للمساعد"
+                                >
+                                  <MessageSquare className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
+                                  <span>{q}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* أزرار الانتقال المباشر للشاشات في أسفل الرسالة */}
                     {!isUser && Array.isArray(msg.suggestedActions) && msg.suggestedActions.length > 0 && (
-                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
                         <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                           <Sparkles className="w-3 h-3 text-purple-600 dark:text-purple-400" />
                           <span>اختصارات الشاشات المرتبطة باستفسارك:</span>

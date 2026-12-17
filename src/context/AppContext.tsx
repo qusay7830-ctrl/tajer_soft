@@ -10163,7 +10163,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timestamp: new Date().toISOString(),
         dialect: storeSettings.aiAssistantPreferredDialect || 'auto',
         suggestedActions: Array.isArray(data.suggestedActions) ? data.suggestedActions : [],
-        modelUsed: data.model || 'gemini-2.5-flash',
+        draftType: data.draftType,
+        followUpQuestions: Array.isArray(data.followUpQuestions) ? data.followUpQuestions : [],
+        modelUsed: data.model || 'gemini-3.5-flash-lite',
         isFallback: false,
       };
 
