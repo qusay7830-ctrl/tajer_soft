@@ -409,6 +409,16 @@ export const defaultStoreSettings: StoreSettings = {
   aiAssistantEnabled: true,
   aiAssistantPreferredDialect: 'auto',
   aiAssistantIncludeStoreContext: true,
+  aiAssistantShareMode: 'summary_links',
+  aiAssistantVoiceTone: 'calm_arabic',
+  aiAssistantInterruptOnSpeech: true,
+  aiAssistantShowExplanations: true,
+  aiAssistantQuickMicMode: 'tap_to_talk',
+  aiAssistantScreenContextEnabled: true,
+  aiAssistantCustomerDataUsage: 'full_context',
+  aiAssistantSubscriptionTier: 'active_trial',
+  aiAssistantLockScreenAccess: false,
+  aiAssistantAccountingMode: 'detailed_steps',
 };
 
 interface AppContextType {
@@ -10058,8 +10068,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     let systemContext = '';
-    if (storeSettings.aiAssistantIncludeStoreContext !== false) {
+    if (storeSettings.aiAssistantIncludeStoreContext !== false && storeSettings.aiAssistantScreenContextEnabled !== false) {
       const activeBranchObj = branches.find((b) => b.id === activeBranchId);
+      const isQuickSummary = storeSettings.aiAssistantAccountingMode === 'quick_summary';
+      const showExplanations = storeSettings.aiAssistantShowExplanations !== false;
+      const customerMode = storeSettings.aiAssistantCustomerDataUsage || 'full_context';
+      
+      let customerContext = '';
+      if (customerMode === 'full_context') {
+        const sampleAccounts = accounts.slice(0, 10).map((a) => a.name).join('، ');
+        customerContext = sampleAccounts ? `\n- عينة من أسماء الحسابات والعملاء المعتمدين: ${sampleAccounts}` : '';
+      }
+
       systemContext = `
 اسم المتجر / الشركة: ${activeCompany?.name || storeSettings.storeName || 'تاجر سوفت'}
 التاجر / المستخدم النشط: ${activeSystemUser?.fullName || storeSettings.merchantName || firebaseUser?.displayName || 'مدير النظام'}
@@ -10075,10 +10095,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 - إجمالي المستودعات: ${warehouses.length} مستودع
 - إجمالي الفواتير الصادرة: ${invoices.length} فاتورة
 - إجمالي السندات المالية: ${vouchers.length} سند
-- إجمالي الحسابات (عملاء وموردين): ${accounts.length} حساب
+- إجمالي الحسابات (عملاء وموردين): ${accounts.length} حساب${customerContext}
 - إجمالي قيود اليومية: ${journalEntries.length} قيد
 - الخزائن والصناديق: ${cashDrawers.length} خزينة
 - حالة المزامنة السحابية: ${firebaseUser && isOnline ? 'متصل سحابياً مع Google Firestore' : 'يعمل محلياً'}
+- نمط الرد المحاسبي المطلوب: ${isQuickSummary ? 'ملخص سريع ومباشر للعمليات والأرقام النهائية' : 'شرح تفصيلي مع توضيح خطوات القيود والتأثيرات المحاسبية'}
+- تفضيل الشرح والتفريغ: ${showExplanations ? 'إظهار خطوات الشرح والتفريغ النصي الواضح' : 'ردود موجزة ومباشرة دون خطوات وسيطة'}
 `.trim();
     }
 
@@ -10263,6 +10285,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const exportAiChatHistory = () => {
     if (aiChatHistory.length === 0) return;
+    const shareMode = storeSettings.aiAssistantShareMode || 'summary_links';
+
+    if (shareMode === 'direct_copy') {
+      const copyText = aiChatHistory
+        .map((m) => `${m.role === 'user' ? 'التاجر' : 'مساعد تاجر سوفت'}: ${m.text}`)
+        .join('\n\n');
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        navigator.clipboard.writeText(copyText).catch(() => {});
+      }
+      setNotifications((prev) => [
+        {
+          id: `notif-${Date.now()}`,
+          title: 'تم النسخ إلى الحافظة',
+          message: 'تم نسخ محادثة المساعد إلى الحافظة بنجاح.',
+          type: 'info',
+          timestamp: new Date().toISOString(),
+          read: false,
+        },
+        ...prev,
+      ]);
+      return;
+    }
+
     const lines = [
       `=== سجل محادثات مساعد تاجر سوفت الذكي ===`,
       `تاريخ التصدير: ${new Date().toLocaleString('ar-YE')}`,

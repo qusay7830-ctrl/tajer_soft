@@ -516,6 +516,16 @@ export interface StoreSettings {
   aiAssistantEnabled?: boolean; // تفعيل المساعد الذكي لنظام تاجر سوفت
   aiAssistantPreferredDialect?: 'auto' | 'fusha' | 'yemeni' | 'gulf' | 'egyptian' | 'levantine' | 'english';
   aiAssistantIncludeStoreContext?: boolean; // إرفاق ملخص إحصائيات المتجر للإجابة الدقيقة
+  aiAssistantShareMode?: 'summary_links' | 'text_only' | 'direct_copy'; // 1. مشاركة الروابط والردود
+  aiAssistantVoiceTone?: 'calm_arabic' | 'confident_formal' | 'natural_chat' | 'disabled'; // 2. صوت المساعد
+  aiAssistantInterruptOnSpeech?: boolean; // 3. مقاطعة الردود أثناء التحدث
+  aiAssistantShowExplanations?: boolean; // 4. عرض الشرح والنصوص
+  aiAssistantQuickMicMode?: 'tap_to_talk' | 'hold_to_talk' | 'instant_send'; // 6. التحدث السريع بالميكروفون
+  aiAssistantScreenContextEnabled?: boolean; // 7. سياق الشاشة والفواتير
+  aiAssistantCustomerDataUsage?: 'full_context' | 'anonymized' | 'disabled'; // 8. بيانات العملاء والحسابات
+  aiAssistantSubscriptionTier?: 'active_trial' | 'unlimited' | 'locked'; // 9. حالة الاشتراك والرصيد
+  aiAssistantLockScreenAccess?: boolean; // 10. استخدام المساعد على شاشة القفل
+  aiAssistantAccountingMode?: 'detailed_steps' | 'quick_summary'; // 11. وضع الرد المحاسبي
 }
 
 export interface AiChatAction {

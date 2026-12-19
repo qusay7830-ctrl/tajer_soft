@@ -42,6 +42,7 @@ import {
   Film,
   Image as ImageIcon,
   Layers,
+  Settings,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useSystemNavigation } from '../../utils/useSystemNavigation';
@@ -49,6 +50,7 @@ import { FormattedAiMessageContent } from './FormattedAiMessageContent';
 import { AiImageCard } from './AiImageCard';
 import { AiVideoPlayer } from './AiVideoPlayer';
 import { AiMediaGalleryModal } from './AiMediaGalleryModal';
+import { TajerAiGeminiSettingsView } from './TajerAiGeminiSettingsView';
 
 interface TajerAiAssistantViewProps {
   onBack?: () => void;
@@ -90,6 +92,7 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [notificationsMuted, setNotificationsMuted] = useState(false);
+  const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
   const [apiStatus, setApiStatus] = useState<{
     ok: boolean;
     enabled: boolean;
@@ -351,6 +354,12 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
   const startAudioRecording = async () => {
     setRecordingError(null);
     try {
+      if (storeSettings.aiAssistantInterruptOnSpeech !== false) {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      }
+
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setRecordingError('المتصفح الحالي لا يدعم تسجيل الصوت.');
         return;
@@ -473,6 +482,13 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
     if (!textToSend.trim() && !imageToSend && !audioToSend) return;
     if (isSending) return;
 
+    // مقاطعة الردود الصوتية السابقة عند بدء رسالة جديدة
+    if (storeSettings.aiAssistantInterruptOnSpeech !== false) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
     // كشف رغبة المستخدم في توليد وسائط لإظهار مؤشر التقدم الخاص بها
     const isVideoReq = /فيديو|فديو|مقطع متحرك|سوي فيديو|اصنع فيديو|صمم فيديو|اعمل فيديو|توليد فيديو|animation/i.test(
       textToSend
@@ -525,6 +541,19 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
   const filteredHistory = aiChatHistory.filter((msg) =>
     searchQuery.trim() ? msg.text.toLowerCase().includes(searchQuery.toLowerCase()) : true
   );
+
+  if (isAiSettingsOpen) {
+    return (
+      <div
+        className={`relative w-full ${
+          isModal ? 'h-[92vh] max-w-4xl rounded-3xl' : 'min-h-[86vh] h-full rounded-2xl'
+        } flex flex-col bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden text-right select-text`}
+        dir="rtl"
+      >
+        <TajerAiGeminiSettingsView onBack={() => setIsAiSettingsOpen(false)} />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -685,6 +714,19 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
                   ) : (
                     <Bell className="w-4 h-4 text-indigo-600" />
                   )}
+                </button>
+
+                {/* خيار إعدادات الذكاء الاصطناعي */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAiSettingsOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                >
+                  <span>إعدادات الذكاء الاصطناعي</span>
+                  <Settings className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                 </button>
 
                 <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
