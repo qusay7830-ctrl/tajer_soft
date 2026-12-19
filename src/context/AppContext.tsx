@@ -82,6 +82,7 @@ import {
   BranchRecord,
   CompanyProfile,
   AiChatMessage,
+  AiGeneratedMedia,
 } from '../types';
 import {
   xorCipherEncrypt,
@@ -734,6 +735,9 @@ interface AppContextType {
   ) => Promise<{ ok: boolean; reply?: string; error?: string }>;
   clearAiChatHistory: () => void;
   exportAiChatHistory: () => void;
+  mediaGallery: AiGeneratedMedia[];
+  saveMediaToGallery: (media: AiGeneratedMedia) => void;
+  deleteMediaFromGallery: (id: string) => void;
 
   // Multi-Cash Drawers & Daily Closure
   addCashDrawer: (drawer: Omit<CashDrawer, 'id' | 'status'>) => CashDrawer;
@@ -2357,6 +2361,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return [];
   });
+
+  // AI Media Gallery State
+  const [mediaGallery, setMediaGallery] = useState<AiGeneratedMedia[]>(() => {
+    try {
+      const saved = localStorage.getItem('tajer_ai_media_gallery_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // quota or parse safeguard
+    }
+    return [];
+  });
+
+  const saveMediaToGallery = useCallback((media: AiGeneratedMedia) => {
+    setMediaGallery((prev) => {
+      const exists = prev.some((m) => m.id === media.id);
+      const updated = exists ? prev : [media, ...prev];
+      try {
+        localStorage.setItem('tajer_ai_media_gallery_v1', JSON.stringify(updated.slice(0, 40)));
+      } catch {}
+      return updated;
+    });
+  }, []);
+
+  const deleteMediaFromGallery = useCallback((id: string) => {
+    setMediaGallery((prev) => {
+      const updated = prev.filter((m) => m.id !== id);
+      try {
+        localStorage.setItem('tajer_ai_media_gallery_v1', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  }, []);
 
   // Firebase Auth & Sync state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -10166,6 +10205,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         draftType: data.draftType,
         followUpQuestions: Array.isArray(data.followUpQuestions) ? data.followUpQuestions : [],
         modelUsed: data.model || 'gemini-3.5-flash-lite',
+        generatedMedia: data.generatedMedia,
         isFallback: false,
       };
 
@@ -15149,6 +15189,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sendAiMessage,
         clearAiChatHistory,
         exportAiChatHistory,
+        mediaGallery,
+        saveMediaToGallery,
+        deleteMediaFromGallery,
         addCashDrawer,
         updateCashDrawer,
         deleteCashDrawer,

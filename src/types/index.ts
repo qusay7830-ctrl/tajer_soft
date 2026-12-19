@@ -524,6 +524,31 @@ export interface AiChatAction {
   primary?: boolean;
 }
 
+export interface AiGeneratedMedia {
+  id: string;
+  type: 'image' | 'video';
+  url: string; // Data URL or Blob URL
+  posterUrl?: string; // Poster thumbnail for videos
+  mimeType: string;
+  prompt: string;
+  title: string;
+  description?: string;
+  downloadName?: string;
+  aspectRatio?: '1:1' | '16:9' | '9:16' | '4:3';
+  duration?: number; // Video duration in seconds
+  source?: 'gemini' | 'creative_engine';
+  videoSpec?: {
+    title: string;
+    subtitle: string;
+    badge: string;
+    price?: string;
+    theme: string;
+    category: string;
+    aspectRatio: string;
+  };
+  createdAt?: string;
+}
+
 export interface AiChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -546,6 +571,7 @@ export interface AiChatMessage {
     url?: string;
     duration?: number;
   };
+  generatedMedia?: AiGeneratedMedia;
 }
 
 export interface InvoiceDraftRecord {

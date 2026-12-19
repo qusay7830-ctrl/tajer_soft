@@ -39,10 +39,16 @@ import {
   HelpCircle,
   ChevronDown,
   MessageSquare,
+  Film,
+  Image as ImageIcon,
+  Layers,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useSystemNavigation } from '../../utils/useSystemNavigation';
 import { FormattedAiMessageContent } from './FormattedAiMessageContent';
+import { AiImageCard } from './AiImageCard';
+import { AiVideoPlayer } from './AiVideoPlayer';
+import { AiMediaGalleryModal } from './AiMediaGalleryModal';
 
 interface TajerAiAssistantViewProps {
   onBack?: () => void;
@@ -127,6 +133,10 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<any>(null);
+
+  // معرض وسائط الذكاء الاصطناعي (Media Gallery & Video Studio)
+  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [pendingMediaGenType, setPendingMediaGenType] = useState<'image' | 'video' | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -213,6 +223,24 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
   // Clickable Suggestion Cards (Vertical Stack as in the reference image)
   const suggestionCards = useMemo(
     () => [
+      {
+        id: 'text-to-image-prompt',
+        title: 'اصنع لي صورة إعلان لمنتج أو بوستر ترويجي',
+        desc: 'توليد فوري لصور وبوسترات إعلانية احترافية لمتجرك بجودة عالية',
+        icon: ImageIcon,
+        iconBg: 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800',
+        prompt:
+          'اصنع لي صورة إعلان لمنتج عصير طبيعي فاخر بسعر 500 ريال يمني مع شعار متجر تاجر سوفت وعرض ترويجي خاص',
+      },
+      {
+        id: 'text-to-video-prompt',
+        title: 'اصنع لي فيديو ترويجي قصير ومتحرك لمتجري',
+        desc: 'إنتاج مقطع فيديو سينمائي متحرك (5 ثوانٍ) لعرض حصري أو افتتاح قسم',
+        icon: Film,
+        iconBg: 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800',
+        prompt:
+          'اصنع لي فيديو ترويجي قصير ومتحرك لعرض نهاية الأسبوع مع تخفيضات كبرى لمتجر تاجر سوفت',
+      },
       {
         id: 'convert-customers',
         title: 'كيف يمكنني تحويل عملائي؟',
@@ -445,16 +473,36 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
     if (!textToSend.trim() && !imageToSend && !audioToSend) return;
     if (isSending) return;
 
+    // كشف رغبة المستخدم في توليد وسائط لإظهار مؤشر التقدم الخاص بها
+    const isVideoReq = /فيديو|فديو|مقطع متحرك|سوي فيديو|اصنع فيديو|صمم فيديو|اعمل فيديو|توليد فيديو|animation/i.test(
+      textToSend
+    );
+    const isImageReq =
+      /صورة|صوره|شعار|لوجو|بوستر|بانر|ارسم|صمم صورة|اصنع صورة|توليد صورة/i.test(textToSend) ||
+      (Boolean(imageToSend) && /مستوحاة|مستوحاه|عدل الصورة|حول الصورة|ستايل/i.test(textToSend));
+
+    if (isVideoReq) {
+      setPendingMediaGenType('video');
+    } else if (isImageReq) {
+      setPendingMediaGenType('image');
+    } else {
+      setPendingMediaGenType(null);
+    }
+
     setInputMessage('');
     setSelectedImage(null);
     setEmojiPickerOpen(false);
     setIsSending(true);
 
-    await sendAiMessage(textToSend, {
-      image: imageToSend ? { ...imageToSend } : undefined,
-      audio: audioToSend,
-    });
-    setIsSending(false);
+    try {
+      await sendAiMessage(textToSend, {
+        image: imageToSend ? { ...imageToSend } : undefined,
+        audio: audioToSend,
+      });
+    } finally {
+      setIsSending(false);
+      setPendingMediaGenType(null);
+    }
 
     setTimeout(() => {
       inputRef.current?.focus();
@@ -547,6 +595,18 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
         {/* أدوات الرأس وقائمة خيارات (⋮) */}
         <div className="flex items-center gap-1 sm:gap-1.5">
           {/* زر البحث السريع */}
+          {/* زر معرض وسائط الذكاء الاصطناعي */}
+          <button
+            type="button"
+            onClick={() => setIsGalleryOpen(true)}
+            className="p-2 rounded-xl border border-purple-200 dark:border-purple-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-600 dark:text-purple-400 transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+            title="معرض وسائط الذكاء الاصطناعي (الصور والفيديوهات)"
+          >
+            <Layers className="w-4 h-4" />
+            <span className="text-xs font-bold hidden md:inline">معرض الوسائط</span>
+          </button>
+
+          {/* زر البحث */}
           <button
             type="button"
             onClick={() => setIsSearchOpen(!isSearchOpen)}
@@ -835,6 +895,26 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
                       </div>
                     )}
 
+                    {/* عرض الوسائط المولدة بالذكاء الاصطناعي (صور وفيديوهات) */}
+                    {!isUser && msg.generatedMedia && (
+                      <div className="my-2">
+                        {msg.generatedMedia.type === 'image' && (
+                          <AiImageCard
+                            media={msg.generatedMedia}
+                            onZoom={(url) => setPreviewModalImage(url)}
+                            onOpenVideoPromo={(p) => void handleSendMessage(p)}
+                            onEditPrompt={(p) => void handleSendMessage(p)}
+                          />
+                        )}
+                        {msg.generatedMedia.type === 'video' && (
+                          <AiVideoPlayer
+                            media={msg.generatedMedia}
+                            onEditVideo={(p) => void handleSendMessage(p)}
+                          />
+                        )}
+                      </div>
+                    )}
+
                     {/* عرض النص المنسق بصرياً (بدون رموز Markdown الخام مع إخفاء قسم المتابعة لجعله تفاعلياً) */}
                     <FormattedAiMessageContent
                       content={msg.text}
@@ -1080,17 +1160,41 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
               );
             })}
 
-            {/* مؤشر جاري الكتابة والتوليد */}
+            {/* مؤشر جاري الكتابة والتوليد مع منع تجميد شاشة الجوال */}
             {isSending && (
-              <div className="flex items-start gap-2.5 flex-row-reverse animate-in fade-in duration-150">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-blue-500 text-white flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4 animate-spin" />
+              pendingMediaGenType ? (
+                <div className="flex items-start gap-2.5 flex-row-reverse animate-in fade-in duration-200">
+                  <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-purple-600 via-pink-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md animate-pulse">
+                    <Sparkles className="w-5 h-5 animate-spin" />
+                  </div>
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-indigo-500/10 dark:from-purple-950/40 dark:via-pink-950/30 dark:to-indigo-950/40 border border-purple-300 dark:border-purple-800 text-xs shadow-md space-y-2 max-w-md w-full text-right">
+                    <div className="flex items-center gap-2 font-black text-purple-900 dark:text-purple-200 text-xs sm:text-sm">
+                      <span className="text-base animate-spin">⏳</span>
+                      <span>
+                        {pendingMediaGenType === 'video'
+                          ? 'جاري إنتاج وتجهيز مقطع الفيديو بناءً على وصفك... لحظات من فضلك ⏳'
+                          : 'جاري توليد وتصميم الصورة بناءً على وصفك... لحظات من فضلك ⏳'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      يتم التوليد بدقة عالية في الخلفية مع الحفاظ على مرونة وسرعة استجابة التطبيق.
+                    </p>
+                    <div className="w-full bg-purple-200/50 dark:bg-purple-900/40 h-1.5 rounded-full overflow-hidden">
+                      <div className="bg-gradient-to-r from-purple-600 via-pink-500 to-indigo-600 h-full w-2/3 rounded-full animate-pulse" />
+                    </div>
+                  </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2.5 shadow-xs">
-                  <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
-                  <span>جارٍ صياغة الرد الذكي المخصص لمتجرك...</span>
+              ) : (
+                <div className="flex items-start gap-2.5 flex-row-reverse animate-in fade-in duration-150">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-blue-500 text-white flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4 animate-spin" />
+                  </div>
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2.5 shadow-xs">
+                    <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
+                    <span>جارٍ صياغة الرد الذكي المخصص لمتجرك...</span>
+                  </div>
                 </div>
-              </div>
+              )
             )}
 
             <div ref={messagesEndRef} />
@@ -1106,12 +1210,13 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
             <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-wrap gap-2 animate-in fade-in zoom-in-95 duration-150 text-xs">
               <span className="text-slate-400 font-bold px-1 text-[11px]">عبارات سريعة:</span>
               {[
+                '🎨 اصنع لي صورة إعلان لمنتج',
+                '🎬 اصنع فيديو ترويجي قصير',
                 'الوو، مرحباً',
                 'كم أسعار الصرف الحالية؟',
                 'كيف أعمل فاتورة مبيعات؟',
                 'فحص نواقص المخزون',
                 'طريقة تسجيل سند قبض',
-                'شكراً جزيلاً',
               ].map((chip) => (
                 <button
                   key={chip}
@@ -1579,6 +1684,15 @@ export const TajerAiAssistantView: React.FC<TajerAiAssistantViewProps> = ({
           </div>
         </div>
       )}
+      {/* 7. نافذة معرض وسائط الذكاء الاصطناعي (Media Gallery Modal) */}
+      <AiMediaGalleryModal
+        isOpen={isGalleryOpen}
+        onClose={() => setIsGalleryOpen(false)}
+        onSelectMedia={(item) => {
+          setInputMessage(`أريد تفاصيل عن: ${item.title}`);
+          inputRef.current?.focus();
+        }}
+      />
     </div>
   );
 };

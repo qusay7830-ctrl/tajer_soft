@@ -1,4 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
+import {
+  detectMediaIntent,
+  generateMediaImage,
+  generateMediaVideo,
+  type GeneratedMediaResult,
+} from './_mediaEngine.js';
 
 export const TAJER_SOFT_SYSTEM_PROMPT = `أنت «مساعد تاجر سوفت الذكي» (Tajer Soft AI Assistant) — الخبير المحاسبي والتجاري المعتمد والمساعد الذكي الشامل لنظام «تاجر سوفت» لإدارة الأعمال والمخازن ونقاط البيع والحسابات المتكاملة (ERP).
 
@@ -157,6 +163,9 @@ export function getAiStatusPayload() {
       invoicesOcr: true,
       draftGeneration: true,
       followUpQuestions: true,
+      textToImage: true,
+      textToVideo: true,
+      imageToImage: true,
     },
     dialectsSupported: [
       'العربية الفصحى (Modern Standard Arabic)',
@@ -227,6 +236,106 @@ export async function processAiChat(body: ChatRequestBody) {
         },
       },
     });
+
+    // 🎨 التحقق مما إذا كان الطلب يتضمن صناعة صورة أو فيديو أو تعديل صورة
+    const mediaIntent = detectMediaIntent(userMessage, hasImage);
+    if (mediaIntent.isMediaRequest && mediaIntent.type) {
+      if (mediaIntent.type === 'image') {
+        const mediaResult = await generateMediaImage({
+          apiKey,
+          intent: mediaIntent,
+          imageAttachment: body.image,
+          storeName: 'تاجر سوفت',
+        });
+
+        const reply = `🎨 **تم تصميم وتوليد الصورة الإعلانية بنجاح لمتجرك!**
+
+### ✅ تفاصيل التصميم المستخرج:
+- **العنوان الرئيسي:** ${mediaIntent.title}
+- **الوصف التسويقي:** ${mediaIntent.subtitle}
+- **الشارة الترويجية:** ${mediaIntent.badge}
+${mediaIntent.price ? `- **السعر المستهدف:** ${mediaIntent.price}\n` : ''}- **أبعاد التصميم:** ${mediaIntent.aspectRatio} (مناسب للطباعة ووسائل التواصل الاجتماعي)
+- **المحرك:** ${mediaResult.source === 'gemini' ? 'Google Gemini AI (3.1 Flash Image)' : 'محرك التصميم التجاري لتاجر سوفت'}
+
+💡 **خيارات فورية:**
+يمكنك تحميل الصورة بدقة عالية عبر زر «تحميل الصورة»، أو حفظها مباشرة في «معرض الوسائط» لاستخدامها في عروض الأسعار ونقاط البيع.
+
+### ❓ أسئلة متابعة مقترحة:
+- هل ترغب في تحويل هذه الصورة إلى مقطع فيديو ترويجي قصير؟
+- هل تريد تعديل الألوان أو تغيير النص التسويقي؟
+- هل ترغب في ربط هذه الصورة ببطاقة صنف في المخزون؟`;
+
+        return {
+          status: 200,
+          data: {
+            ok: true,
+            reply,
+            model:
+              mediaResult.source === 'gemini'
+                ? 'gemini-3.1-flash-lite-image'
+                : 'Tajer Media Creative Engine',
+            generatedMedia: mediaResult,
+            suggestedActions: [
+              { target: 'warehouse', label: 'المخازن والأصناف', primary: true },
+              { target: 'sales_new', label: 'إنشاء فاتورة مبيعات' },
+            ],
+            draftType: 'new_product' as const,
+            followUpQuestions: [
+              'اصنع لي فيديو ترويجي متحرك لنفس هذا المنتج',
+              'كيف أربط هذه الصورة كشعار للصنف في نقاط البيع؟',
+              'صمم لي صورة أخرى مع تخفيض 50% لنهاية الأسبوع',
+            ],
+          },
+        };
+      } else if (mediaIntent.type === 'video') {
+        const mediaResult = await generateMediaVideo({
+          apiKey,
+          intent: mediaIntent,
+          imageAttachment: body.image,
+          storeName: 'تاجر سوفت',
+        });
+
+        const reply = `🎬 **تم إنتاج وتجهيز الفيديو الترويجي بنجاح لمتجرك!**
+
+### ✅ تفاصيل المقطع الترويجي:
+- **عنوان الحملة:** ${mediaIntent.title}
+- **الشارة الإعلانية:** ${mediaIntent.badge}
+${mediaIntent.price ? `- **السعر المميز:** ${mediaIntent.price}\n` : ''}- **المدة:** 5 ثوانٍ سينمائية سلسة (60 إطار في الثانية)
+- **نسبة العرض:** ${mediaIntent.aspectRatio} (مناسب لشاشات العرض وحملات التيك توك والريلز واليوتيوب)
+- **المحرك:** ${mediaResult.source === 'gemini' ? 'Google Omni Flash Video AI' : 'استوديو الفيديو المتحرك الذكي لتاجر سوفت'}
+
+💡 **خيارات فورية:**
+يمكنك تشغيل الفيديو مباشرة عبر مشغل الفيديو المدمج، التحكم بالصوت والمشاهدة بملء الشاشة، وتحميل المقطع بصيغة MP4/WebM عبر زر «تحميل الفيديو».
+
+### ❓ أسئلة متابعة مقترحة:
+- هل ترغب في إنتاج نسخة طولية (9:16) مخصصة للستوري والتيك توك؟
+- هل تريد تصميم صورة إعلانية ثابتة متناسقة مع هذا الفيديو؟
+- هل ترغب في إضافة تسعير مختلف بالعملات الثلاث (يمني/سعودي/دولار)؟`;
+
+        return {
+          status: 200,
+          data: {
+            ok: true,
+            reply,
+            model:
+              mediaResult.source === 'gemini'
+                ? 'gemini-omni-1.2-flash'
+                : 'Tajer Motion Video Studio',
+            generatedMedia: mediaResult,
+            suggestedActions: [
+              { target: 'sales_new', label: 'إنشاء عرض أسعار ترويجي', primary: true },
+              { target: 'warehouse', label: 'ربط الصنف بالمخزون' },
+            ],
+            draftType: 'sales_invoice' as const,
+            followUpQuestions: [
+              'سوي لي نسخة طولية 9:16 من هذا الفيديو للستوري',
+              'صمم لي بوستر إعلاني ثابت لنفس هذا العرض',
+              'كيف أروج لهذا العرض لزيادة المبيعات اليوم؟',
+            ],
+          },
+        };
+      }
+    }
 
     let dialectInstruction = '';
     if (body.preferredDialect && body.preferredDialect !== 'auto') {
