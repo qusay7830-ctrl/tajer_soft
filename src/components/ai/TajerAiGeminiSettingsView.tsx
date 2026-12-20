@@ -233,14 +233,14 @@ export const TajerAiGeminiSettingsView: React.FC<TajerAiGeminiSettingsViewProps>
   ];
 
   return (
-    <div className="relative w-full h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-right select-text animate-in fade-in duration-200">
+    <div className="relative w-full h-[100dvh] flex flex-col bg-slate-50 dark:bg-slate-950 text-right select-text animate-in fade-in duration-200">
       {/* 1. الشريط العلوي بنمط إعدادات Gemini النظيفة (Top Bar) */}
-      <header className="sticky top-0 z-20 px-4 sm:px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3.5 min-w-0">
+      <header className="sticky top-0 z-20 px-3 sm:px-6 py-3 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="p-2.5 -mr-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            className="p-2 sm:p-2.5 -mr-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
             title="رجوع إلى محادثة المساعد"
             aria-label="رجوع"
           >
@@ -248,26 +248,26 @@ export const TajerAiGeminiSettingsView: React.FC<TajerAiGeminiSettingsViewProps>
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
+              <h1 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white leading-tight truncate">
                 إعدادات الذكاء الاصطناعي
               </h1>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                 Gemini
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               تخصيص سلوك مساعد الأعمال والمحاسبة في «تاجر سوفت»
             </p>
           </div>
         </div>
 
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-xs shrink-0">
-          <Sparkles className="w-5 h-5" />
+        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-xs shrink-0">
+          <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
         </div>
       </header>
 
       {/* 2. قائمة الإعدادات الـ 11 بالترتيب المطلوب بدقة (Scrollable Body) */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3 max-w-3xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-3.5 sm:py-6 pb-[max(2.5rem,env(safe-area-inset-bottom))] space-y-3 max-w-3xl mx-auto w-full">
         {/* 1. مشاركة الروابط والردود */}
         <div
           onClick={() => setActiveDialog('share_mode')}

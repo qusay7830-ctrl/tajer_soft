@@ -289,7 +289,7 @@ export const SystemSettingsView: React.FC = () => {
               title={activeItemId ? 'رجوع لقائمة الإعدادات' : 'رجوع للشاشة الرئيسية'}
               aria-label="رجوع"
             >
-              <ArrowRight className="w-5 h-5 -scale-x-100" />
+              <ArrowRight className="w-5 h-5" />
             </button>
 
             <h1 className="text-base sm:text-lg font-black text-white truncate">
@@ -329,7 +329,7 @@ export const SystemSettingsView: React.FC = () => {
       </header>
 
       {/* 2. المحتوى الرئيسي */}
-      <main className="max-w-2xl mx-auto px-3 sm:px-4 pt-4 sm:pt-5 space-y-3.5">
+      <main className="w-full max-w-2xl mx-auto px-3 sm:px-4 pt-3.5 sm:pt-5 space-y-3 sm:space-y-3.5">
         {/* إذا كان المستخدم داخل أحد العناصر الفرعية 1-12 */}
         {activeItemId && activeItemId !== 'subscription' ? (
           <div className="animate-in fade-in slide-in-from-right-4 duration-200">
@@ -425,10 +425,10 @@ export const SystemSettingsView: React.FC = () => {
                         <Icon className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 text-right">
-                        <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">
                           {item.title}
                         </h2>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 leading-relaxed line-clamp-1">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed line-clamp-1">
                           {item.subtitle}
                         </p>
                       </div>

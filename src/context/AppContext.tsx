@@ -1392,7 +1392,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isOpeningWideVoucher =
       entry.tab === 'vouchers' &&
       (entry.subConfig?.vouchersSubView === 'new' || entry.subConfig?.vouchersSubView === 'journal');
-    if (isOpeningWideVoucher) {
+    if (isOpeningWideVoucher && typeof window !== 'undefined' && window.innerWidth >= 1024) {
       if (viewportModeRef.current === 'mobile') {
         autoWideSourceTabRef.current = 'vouchers';
         setViewportModeRef.current('desktop', { isAutoWide: true });
@@ -1405,7 +1405,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) {
       autoWideSourceTabRef.current = null;
       setViewportModeRef.current('mobile');
-    } else if (viewportModeRef.current === 'desktop') {
+    } else if (viewportModeRef.current === 'desktop' && typeof window !== 'undefined' && window.innerWidth >= 1024) {
       setDesktopScrollTick((n) => n + 1);
     }
   };
@@ -1535,6 +1535,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [viewportMode, setViewportModeState] = useState<'mobile' | 'desktop'>(() => {
     try {
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        localStorage.removeItem('tajer_viewport_mode');
+        return 'mobile';
+      }
       return localStorage.getItem('tajer_viewport_mode') === 'desktop' ? 'desktop' : 'mobile';
     } catch {
       return 'mobile';
@@ -1562,10 +1566,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setViewportMode = useCallback(
     (mode: 'mobile' | 'desktop', options?: { isAutoWide?: boolean }) => {
+      // Prevent forcing desktop mode on mobile screens (< 1024px)
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        mode = 'mobile';
+      }
       viewportModeRef.current = mode;
       setViewportModeState(mode);
       try {
-        localStorage.setItem('tajer_viewport_mode', mode);
+        if (mode === 'desktop') {
+          localStorage.setItem('tajer_viewport_mode', mode);
+        } else {
+          localStorage.removeItem('tajer_viewport_mode');
+        }
       } catch {
         // ignore
       }
@@ -1595,6 +1607,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const triggerWideScreenFit = useCallback(
     (sourceTab?: ActiveTab) => {
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        return;
+      }
       if (viewportModeRef.current === 'mobile') {
         if (sourceTab) {
           autoWideSourceTabRef.current = sourceTab;
@@ -1637,7 +1652,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDesktopScrollTick((n) => n + 1);
   }, []);
 
-  const isDesktopViewportMode = viewportMode === 'desktop';
+  const isDesktopViewportMode =
+    viewportMode === 'desktop' && typeof window !== 'undefined' && window.innerWidth >= 1024;
+
+  useEffect(() => {
+    const handleCheckMobile = () => {
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        if (viewportModeRef.current !== 'mobile') {
+          setViewportModeRef.current('mobile');
+        }
+        try {
+          localStorage.removeItem('tajer_viewport_mode');
+        } catch {}
+      }
+    };
+    handleCheckMobile();
+    window.addEventListener('resize', handleCheckMobile);
+    window.addEventListener('orientationchange', handleCheckMobile);
+    return () => {
+      window.removeEventListener('resize', handleCheckMobile);
+      window.removeEventListener('orientationchange', handleCheckMobile);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isDesktopViewportMode || !isAutoFitZoom) return;

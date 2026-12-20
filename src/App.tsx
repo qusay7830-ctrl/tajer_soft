@@ -691,7 +691,7 @@ const AppShell: React.FC = () => {
       {isDesktopViewportMode && !isReadingMode && (
         <div
           dir="rtl"
-          className="sticky top-0 z-50 bg-slate-900 text-slate-100 border-b border-slate-700 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden"
+          className="hidden lg:flex sticky top-0 z-50 bg-slate-900 text-slate-100 border-b border-slate-700 px-3 py-1.5 flex-wrap items-center justify-between gap-2 text-xs print:hidden"
         >
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-300 whitespace-nowrap">
