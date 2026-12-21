@@ -27,7 +27,8 @@ import {
   Warehouse,
 } from '../types';
 
-const DB_NAME = 'tajer_soft_relational_db';
+import { getScopedStorageKey } from './accountRegistry';
+
 const DB_VERSION = 3;
 
 export const TABLE_STORES = [
@@ -114,13 +115,14 @@ export interface DatabaseStorageStats {
   lastVerifiedAt: string;
 }
 
-export function openRelationalDB(): Promise<IDBDatabase> {
+export function openRelationalDB(accountId?: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB is unavailable in this browser environment'));
       return;
     }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const dbName = `${getScopedStorageKey(accountId)}_relational`;
+    const req = indexedDB.open(dbName, DB_VERSION);
     req.onupgradeneeded = (event) => {
       const db = req.result;
       for (const storeName of TABLE_STORES) {

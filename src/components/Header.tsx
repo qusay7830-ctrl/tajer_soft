@@ -21,6 +21,7 @@ import {
   Smartphone,
   FolderTree,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CurrencyCode } from '../types';
@@ -79,6 +80,9 @@ export const Header: React.FC = () => {
     isDesktopTreeOpen,
     toggleDesktopTree,
     setIsAiAssistantOpen,
+    activeAccountId,
+    activeAccountProfile,
+    accountsRegistry,
   } = useApp();
 
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
@@ -161,8 +165,23 @@ export const Header: React.FC = () => {
           </button>
         </div>
 
-        {/* RTL End (Left): Branch + Currency + Notifications + Cloud Sync (+ calm Desktop utilities) */}
+        {/* RTL End (Left): Account + Branch + Currency + Notifications + Cloud Sync */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* 0. Isolated Account Indicator & Switcher */}
+          <button
+            type="button"
+            onClick={() => openModal('accountSwitcher')}
+            title={`الحساب النشط: ${activeAccountProfile.name} (انقر لتبديل أو إضافة حساب معزول)`}
+            aria-label="إدارة وتبديل الحسابات"
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 h-9 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 text-[11px] font-black hover:border-teal-600 transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+          >
+            <Users className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+            <span className="max-w-[70px] sm:max-w-[120px] truncate">
+              {activeAccountProfile.name}
+            </span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 ring-1 ring-white dark:ring-slate-900" />
+          </button>
+
           {/* 1. Branch & Company Switcher */}
           <div className="relative">
             <button

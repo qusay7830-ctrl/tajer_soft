@@ -31,6 +31,7 @@ import {
   HelpCircle,
   Headphones,
   BookOpen,
+  Users,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { compressImageFile } from '../../utils/mediaPermissions';
@@ -45,7 +46,14 @@ interface SubPanelProps {
 
 // 1. البيانات الشخصية (Personal / Store Profile)
 export const PersonalDataPanel: React.FC<SubPanelProps> = ({ onNotify, onBack }) => {
-  const { storeSettings, updateStoreSettings } = useApp();
+  const {
+    storeSettings,
+    updateStoreSettings,
+    activeAccountId,
+    activeAccountProfile,
+    accountsRegistry,
+    openModal,
+  } = useApp();
   const [storeName, setStoreName] = useState(storeSettings.storeName || 'تاجر سوفت');
   const [merchantName, setMerchantName] = useState(storeSettings.merchantName || '');
   const [phone, setPhone] = useState(storeSettings.phone || '');
@@ -92,6 +100,37 @@ export const PersonalDataPanel: React.FC<SubPanelProps> = ({ onNotify, onBack })
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto text-right">
+      {/* بطاقة الحساب المعزول النشط حالياً والتبديل السريع */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-teal-50 to-emerald-50 dark:from-teal-950/40 dark:to-emerald-950/40 border border-teal-200 dark:border-teal-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#00796B] text-white flex items-center justify-center font-black text-sm shrink-0 shadow-sm">
+            {activeAccountProfile.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                {activeAccountProfile.name}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
+                الحساب النشط
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              قاعدة بيانات معزولة: <code className="font-mono text-teal-700 dark:text-teal-300">tajer_db_{activeAccountId}</code>
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => openModal('accountSwitcher')}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#00796B] hover:bg-[#00695c] text-white text-xs font-bold transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+        >
+          <Users className="w-4 h-4" />
+          <span>إدارة وتبديل الحسابات ({accountsRegistry.length})</span>
+        </button>
+      </div>
+
       {/* بطاقة الشعار والاسم */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
         <div className="flex items-center gap-4">
@@ -748,7 +787,16 @@ export const UnitsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
 
 // 7. خيارات حفظ البيانات (Data Backup & Save Options)
 export const BackupOptionsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
-  const { quickBackupToPhone, importDatabaseJson, firebaseUser, storeSettings, updateStoreSettings } = useApp();
+  const {
+    quickBackupToPhone,
+    importDatabaseJson,
+    firebaseUser,
+    storeSettings,
+    updateStoreSettings,
+    activeAccountId,
+    activeAccountProfile,
+    openModal,
+  } = useApp();
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = async () => {
@@ -776,6 +824,28 @@ export const BackupOptionsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto text-right">
+      {/* مؤشر الحساب المستهدف بالنسخ والاستعادة */}
+      <div className="p-3.5 rounded-2xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <Users className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+          <div className="min-w-0">
+            <span className="font-bold text-slate-800 dark:text-slate-100">
+              الحساب المستهدف حالياً: {activeAccountProfile.name}
+            </span>
+            <span className="block text-[11px] text-slate-500 font-mono">
+              معرف التخزين: tajer_db_{activeAccountId}
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => openModal('accountSwitcher')}
+          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 font-bold text-[11px] hover:bg-teal-50 cursor-pointer shrink-0"
+        >
+          تبديل الحساب
+        </button>
+      </div>
+
       {/* تصدير نسخة احتياطية فورية */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
         <div className="flex items-center gap-3">

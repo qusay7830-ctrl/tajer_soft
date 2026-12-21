@@ -176,6 +176,18 @@ import {
   verifyForeignKeyIntegrity,
 } from '../utils/localDatabase';
 import {
+  AppAccountProfile,
+  getActiveAccountId,
+  getActiveAccountProfile,
+  getAccountsRegistry,
+  getScopedStorageKey,
+  migrateLegacyDataToDefaultAccountIfNeeded,
+  registerOrUpdateAccount,
+  createNewAccount,
+  deleteAccountDataAndRegistry,
+  executeCleanAccountSwitch,
+} from '../utils/accountRegistry';
+import {
   BrowserNotificationPermission,
   VoucherBackgroundNotificationPayload,
   broadcastVoucherEventAcrossTabs,
@@ -933,6 +945,7 @@ interface AppContextType {
     quickExchangeRate: boolean;
     accountReconciliation: boolean;
     personalAccount: boolean;
+    accountSwitcher: boolean;
     transactionJournal: {
       sourceRef: string;
       title?: string;
@@ -1250,17 +1263,30 @@ interface AppContextType {
   updateSubscriptionCurrency: (currencyCode: 'YER' | 'SAR' | 'USD') => Promise<void>;
   toggleRemoteCloudAccess: (enabled: boolean) => Promise<{ ok: boolean; message: string }>;
   toggleAutoCloudSync: (enabled: boolean) => Promise<{ ok: boolean; message: string }>;
+
+  // Multi-Account Isolation & Switching
+  activeAccountId: string;
+  activeAccountProfile: AppAccountProfile;
+  accountsRegistry: AppAccountProfile[];
+  switchAppAccountCleanly: (accountId: string, options?: { preSwitchBackup?: boolean }) => Promise<void>;
+  createAppAccount: (params: { name: string; provider?: 'local' | 'google' | 'facebook'; email?: string; photoURL?: string }) => AppAccountProfile;
+  deleteAppAccount: (accountId: string) => { ok: boolean; message: string };
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'tajer_soft_db_v1';
+// Migrate legacy un-scoped data to default account once on startup if needed
+migrateLegacyDataToDefaultAccountIfNeeded();
+
+// Determine current isolated storage prefix for the active account
+const CURRENT_ACCOUNT_ID = getActiveAccountId();
+const STORAGE_KEY = getScopedStorageKey(CURRENT_ACCOUNT_ID);
 
 let cleanSlateMigratedInSession = false;
 function ensureCleanSlateMigration() {
   if (cleanSlateMigratedInSession || typeof window === 'undefined') return;
   cleanSlateMigratedInSession = true;
-  if (!localStorage.getItem('tajer_clean_slate_v2')) {
+  if (CURRENT_ACCOUNT_ID === 'default' && !localStorage.getItem('tajer_clean_slate_v2')) {
     const keysToClear = [
       'products',
       'warehouses',
@@ -2393,11 +2419,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [dbStats, setDbStats] = useState<DatabaseStorageStats | null>(null);
   const [isDbModalOpen, setIsDbModalOpen] = useState(false);
 
-  // AI Assistant State
+  // AI Assistant State (Isolated per account)
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
   const [aiChatHistory, setAiChatHistory] = useState<AiChatMessage[]>(() => {
     try {
-      const saved = localStorage.getItem('tajer_ai_chat_history_v1');
+      const saved = localStorage.getItem(`${STORAGE_KEY}_ai_chat_history_v1`);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
@@ -2408,10 +2434,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [];
   });
 
-  // AI Media Gallery State
+  // AI Media Gallery State (Isolated per account)
   const [mediaGallery, setMediaGallery] = useState<AiGeneratedMedia[]>(() => {
     try {
-      const saved = localStorage.getItem('tajer_ai_media_gallery_v1');
+      const saved = localStorage.getItem(`${STORAGE_KEY}_ai_media_gallery_v1`);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
@@ -2427,7 +2453,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const exists = prev.some((m) => m.id === media.id);
       const updated = exists ? prev : [media, ...prev];
       try {
-        localStorage.setItem('tajer_ai_media_gallery_v1', JSON.stringify(updated.slice(0, 40)));
+        localStorage.setItem(`${STORAGE_KEY}_ai_media_gallery_v1`, JSON.stringify(updated.slice(0, 40)));
       } catch {}
       return updated;
     });
@@ -2437,11 +2463,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setMediaGallery((prev) => {
       const updated = prev.filter((m) => m.id !== id);
       try {
-        localStorage.setItem('tajer_ai_media_gallery_v1', JSON.stringify(updated));
+        localStorage.setItem(`${STORAGE_KEY}_ai_media_gallery_v1`, JSON.stringify(updated));
       } catch {}
       return updated;
     });
   }, []);
+
+  // Multi-Account Registry & Isolation State
+  const [accountsRegistry, setAccountsRegistry] = useState<AppAccountProfile[]>(() => {
+    return getAccountsRegistry();
+  });
+  const activeAccountId = CURRENT_ACCOUNT_ID;
+  const activeAccountProfile = useMemo(() => {
+    return accountsRegistry.find((a) => a.id === activeAccountId) || getActiveAccountProfile();
+  }, [accountsRegistry, activeAccountId]);
 
   // Firebase Auth & Sync state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -3282,6 +3317,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: false, message: res.message };
     }
     const account = upsertLinkedGoogleAccount(res.user) || undefined;
+    registerOrUpdateAccount({
+      id: `acc_google_${res.user.uid}`,
+      name: res.user.displayName || res.user.email || 'حساب Google',
+      email: res.user.email || undefined,
+      photoURL: res.user.photoURL || undefined,
+      provider: 'google',
+    });
+    setAccountsRegistry(getAccountsRegistry());
     return {
       ok: true,
       account,
@@ -3294,12 +3337,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<{ ok: boolean; message: string }> => {
     const target = linkedGoogleAccounts.find((a) => a.uid === uid);
     const currentUser = auth.currentUser || firebaseUser;
+    const targetAccountId = `acc_google_${uid}`;
+
+    // Ensure account is in registry
+    registerOrUpdateAccount({
+      id: targetAccountId,
+      name: target?.displayName || target?.email || 'حساب Google',
+      email: target?.email,
+      photoURL: target?.photoURL,
+      provider: 'google',
+    });
+    setAccountsRegistry(getAccountsRegistry());
+
     if (
       currentUser &&
       currentUser.uid === uid &&
       resolveAuthProviderId(currentUser) === 'google'
     ) {
       upsertLinkedGoogleAccount(currentUser);
+      if (activeAccountId !== targetAccountId) {
+        await switchAppAccountCleanly(targetAccountId);
+      }
       return {
         ok: true,
         message: `الحساب (${target?.email || currentUser.email}) نشط حالياً للمزامنة والنسخ السحابي.`,
@@ -3312,9 +3370,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!res.ok || !res.user) {
       return { ok: false, message: res.message };
     }
+
+    // Switch cleanly to the isolated storage of this Google account
+    await switchAppAccountCleanly(targetAccountId);
     return {
       ok: true,
-      message: `تم التبديل وتنشيط حساب Google (${res.user.email || res.user.displayName}) للمزامنة والنسخ السحابي.`,
+      message: `تم التبديل وتنشيط حساب Google (${res.user.email || res.user.displayName}) بنجاح.`,
     };
   };
 
@@ -3626,6 +3687,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quickExchangeRate: boolean;
     accountReconciliation: boolean;
     personalAccount: boolean;
+    accountSwitcher: boolean;
     transactionJournal: {
       sourceRef: string;
       title?: string;
@@ -3655,6 +3717,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quickExchangeRate: false,
     accountReconciliation: false,
     personalAccount: false,
+    accountSwitcher: false,
     transactionJournal: null,
   });
 
@@ -9373,6 +9436,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   };
 
+  // Multi-Account clean switching & management
+  const switchAppAccountCleanly = useCallback(
+    async (targetAccountId: string, options?: { preSwitchBackup?: boolean }) => {
+      if (options?.preSwitchBackup) {
+        try {
+          await quickBackupToPhone();
+        } catch (err) {
+          console.warn('Backup before switch warning:', err);
+        }
+      }
+      // Flush current account state snapshot to IndexedDB before reload
+      try {
+        await createLocalSnapshot();
+      } catch {}
+      executeCleanAccountSwitch(targetAccountId);
+    },
+    [quickBackupToPhone, createLocalSnapshot]
+  );
+
+  const createAppAccount = useCallback(
+    (params: {
+      name: string;
+      provider?: 'local' | 'google' | 'facebook';
+      email?: string;
+      photoURL?: string;
+    }) => {
+      const created = createNewAccount(params);
+      setAccountsRegistry(getAccountsRegistry());
+      return created;
+    },
+    []
+  );
+
+  const deleteAppAccount = useCallback(
+    (accountId: string) => {
+      const res = deleteAccountDataAndRegistry(accountId);
+      if (res.ok) {
+        setAccountsRegistry(getAccountsRegistry());
+        if (activeAccountId === accountId) {
+          executeCleanAccountSwitch('default');
+        }
+      }
+      return res;
+    },
+    [activeAccountId]
+  );
+
+  // Sync active account profile name when user customizes store name
+  useEffect(() => {
+    const sName = storeSettings.storeName || storeSettings.merchantName;
+    if (sName && sName !== 'تاجر سوفت' && activeAccountProfile && activeAccountProfile.name !== sName) {
+      registerOrUpdateAccount({
+        id: activeAccountId,
+        name: sName,
+      });
+      setAccountsRegistry(getAccountsRegistry());
+    }
+  }, [storeSettings.storeName, storeSettings.merchantName, activeAccountId, activeAccountProfile]);
+
   const saveInvoiceDraft = (draft: Omit<InvoiceDraftRecord, 'id' | 'savedAt'>): InvoiceDraftRecord => {
     const seqNum = String(Math.floor(1000 + Math.random() * 8999));
     const rec: InvoiceDraftRecord = {
@@ -10098,7 +10220,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return m;
       });
-      localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(safeHistory));
+      localStorage.setItem(`${STORAGE_KEY}_ai_chat_history_v1`, JSON.stringify(safeHistory));
     } catch {
       // quota safeguard
     }
@@ -10248,7 +10370,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const updated = [...nextHistory, fallbackAssistantMsg];
         setAiChatHistory(updated);
         try {
-          localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(updated));
+          localStorage.setItem(`${STORAGE_KEY}_ai_chat_history_v1`, JSON.stringify(updated));
         } catch {}
         return { ok: false, error: errMsg, reply: fallbackMsgText };
       }
@@ -10270,7 +10392,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const finalHistory = [...nextHistory, assistantMsg];
       setAiChatHistory(finalHistory);
       try {
-        localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(finalHistory));
+        localStorage.setItem(`${STORAGE_KEY}_ai_chat_history_v1`, JSON.stringify(finalHistory));
       } catch {}
 
       return { ok: true, reply: assistantMsg.text };
@@ -10306,7 +10428,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const updated = [...nextHistory, errorMsg];
       setAiChatHistory(updated);
       try {
-        localStorage.setItem('tajer_ai_chat_history_v1', JSON.stringify(updated));
+        localStorage.setItem(`${STORAGE_KEY}_ai_chat_history_v1`, JSON.stringify(updated));
       } catch {}
       return { ok: false, error: errMsg, reply: fallbackMsgText };
     }
@@ -10315,7 +10437,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearAiChatHistory = () => {
     setAiChatHistory([]);
     try {
-      localStorage.removeItem('tajer_ai_chat_history_v1');
+      localStorage.removeItem(`${STORAGE_KEY}_ai_chat_history_v1`);
     } catch {}
   };
 
@@ -15546,6 +15668,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateSubscriptionCurrency,
         toggleRemoteCloudAccess,
         toggleAutoCloudSync,
+        activeAccountId,
+        activeAccountProfile,
+        accountsRegistry,
+        switchAppAccountCleanly,
+        createAppAccount,
+        deleteAppAccount,
       }}
     >
       {children}

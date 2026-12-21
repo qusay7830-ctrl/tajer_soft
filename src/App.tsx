@@ -59,6 +59,7 @@ import { CustomerStatementModal } from './components/modals/CustomerStatementMod
 import { QuickExchangeRateModal } from './components/modals/QuickExchangeRateModal';
 import { AccountReconciliationModal } from './components/modals/AccountReconciliationModal';
 import { PersonalAccountModal } from './components/modals/PersonalAccountModal';
+import { AccountSwitcherModal } from './components/modals/AccountSwitcherModal';
 import { TransactionJournalModal } from './components/modals/TransactionJournalModal';
 
 import { SalesScreen } from './components/views/SalesScreen';
@@ -564,6 +565,7 @@ const ModalsHost: React.FC = () => {
       <QuickExchangeRateModal />
       <AccountReconciliationModal />
       <PersonalAccountModal />
+      <AccountSwitcherModal />
       <TransactionJournalModal />
     </>
   );
