@@ -32,6 +32,8 @@ import {
   Headphones,
   BookOpen,
   Users,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { compressImageFile } from '../../utils/mediaPermissions';
@@ -700,22 +702,45 @@ export const UnitsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
   const { storeSettings, updateStoreSettings } = useApp();
   const [newUnit, setNewUnit] = useState('');
   const [factor, setFactor] = useState(1);
-  const [unitsList, setUnitsList] = useState<Array<{ name: string; factor: number }>>(() => [
+
+  const defaultUnits: Array<{ name: string; factor: number }> = [
     { name: 'حبة (قطعة)', factor: 1 },
+    { name: 'نصف كرتون', factor: 12 },
     { name: 'كرتون', factor: 24 },
     { name: 'درزن', factor: 12 },
     { name: 'باكت', factor: 10 },
+    { name: 'شدة (حزمة)', factor: 6 },
     { name: 'كيلو جرام', factor: 1 },
     { name: 'لتر', factor: 1 },
-  ]);
+  ];
+
+  const unitsList = storeSettings.customUnitsList && storeSettings.customUnitsList.length > 0
+    ? storeSettings.customUnitsList
+    : defaultUnits;
 
   const handleAdd = () => {
     const trimmed = newUnit.trim();
     if (!trimmed) return;
-    setUnitsList([...unitsList, { name: trimmed, factor: Number(factor) || 1 }]);
+    const exists = unitsList.some((u) => u.name === trimmed);
+    if (exists) {
+      onNotify(`الوحدة "${trimmed}" موجودة بالفعل`);
+      return;
+    }
+    const updated = [...unitsList, { name: trimmed, factor: Math.max(1, Number(factor) || 1) }];
+    updateStoreSettings({ customUnitsList: updated });
     setNewUnit('');
     setFactor(1);
-    onNotify(`تمت إضافة وحدة القياس: ${trimmed}`);
+    onNotify(`تمت إضافة وحدة القياس: ${trimmed} (معامل ×${factor})`);
+  };
+
+  const handleDelete = (unitName: string) => {
+    if (unitName === 'حبة (قطعة)' || unitName === 'حبة') {
+      onNotify('لا يمكن حذف الوحدة الأساسية (حبة)');
+      return;
+    }
+    const updated = unitsList.filter((u) => u.name !== unitName);
+    updateStoreSettings({ customUnitsList: updated });
+    onNotify(`تم حذف الوحدة: ${unitName}`);
   };
 
   return (
@@ -723,7 +748,7 @@ export const UnitsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
         <div>
           <h4 className="text-sm font-bold text-slate-900 dark:text-white">تفعيل تعدد وحدات القياس بالصنف</h4>
-          <p className="text-xs text-slate-400 mt-0.5">إمكانية البيع بالحبة أو الكرتون أو الدرزن مع الحساب التلقائي</p>
+          <p className="text-xs text-slate-400 mt-0.5">إمكانية البيع والشراء بالحبة، نصف كرتون، كرتون، درزن مع الخصم التلقائي</p>
         </div>
         <input
           type="checkbox"
@@ -746,7 +771,7 @@ export const UnitsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
             type="text"
             value={newUnit}
             onChange={(e) => setNewUnit(e.target.value)}
-            placeholder="اسم الوحدة (مثال: شدة، رول)"
+            placeholder="اسم الوحدة (مثال: شدة، ربطة، رول)"
             className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white"
           />
           <div className="flex items-center gap-2">
@@ -754,16 +779,17 @@ export const UnitsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
               type="number"
               min={1}
               value={factor}
-              onChange={(e) => setFactor(Number(e.target.value) || 1)}
+              onChange={(e) => setFactor(Math.max(1, Number(e.target.value) || 1))}
               placeholder="المعامل"
               className="w-20 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-center text-slate-900 dark:text-white"
+              title="معامل التحويل مقابل الوحدة الأساسية (حبة)"
             />
             <button
               type="button"
               onClick={handleAdd}
-              className="flex-1 py-2.5 rounded-xl bg-[#00796B] hover:bg-[#00695c] text-white font-bold text-xs cursor-pointer shadow-xs"
+              className="flex-1 py-2.5 rounded-xl bg-[#00796B] hover:bg-[#00695c] text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
             >
-              إضافة
+              + إضافة
             </button>
           </div>
         </div>
@@ -771,12 +797,32 @@ export const UnitsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
 
       {/* قائمة الوحدات المعتمدة */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
-        <h4 className="text-xs font-bold text-slate-500">الوحدات الافتراضية بنظام تاجر سوفت</h4>
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-bold text-slate-500">الوحدات المعتمدة وقيم التحويل (Onyx Logic)</h4>
+          <span className="text-[11px] text-[#00796B] font-medium">{unitsList.length} وحدات مسجلة</span>
+        </div>
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
           {unitsList.map((u, i) => (
             <div key={i} className="py-2.5 flex items-center justify-between text-xs sm:text-sm">
-              <span className="font-bold text-slate-800 dark:text-slate-200">{u.name}</span>
-              <span className="font-mono text-slate-400">معامل التحويل: ×{u.factor}</span>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="font-bold text-slate-800 dark:text-slate-200">{u.name}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-xs">
+                  معامل: ×{u.factor}
+                </span>
+                {u.name !== 'حبة (قطعة)' && u.name !== 'حبة' && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(u.name)}
+                    className="text-red-500 hover:text-red-600 text-xs p-1 hover:bg-red-50 dark:hover:bg-red-950/30 rounded cursor-pointer transition-colors"
+                    title="حذف الوحدة"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

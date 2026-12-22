@@ -24,26 +24,32 @@ export interface ProductUnitOption {
   costPrice?: number; // سعر الشراء / التكلفة لهذه الوحدة
   price: number; // سعر التجزئة لهذه الوحدة
   wholesalePrice?: number; // سعر الجملة لهذه الوحدة
+  halfWholesalePrice?: number; // سعر نصف الجملة لهذه الوحدة
+  specialPrice?: number; // سعر خاص لهذه الوحدة
   barcode?: string;
   isDefault?: boolean;
 }
 
 export interface ProductItem {
   id: string;
+  code?: string; // كود / رقم الصنف (مثل أونكس 2700 أو توليد تلقائي)
   name: string;
   barcode: string;
   category: string;
+  itemType?: 'stock' | 'service'; // نوع الصنف (مخزني / خدمي)
   unit: string;
   costPrice: number;
   salePrice: number;
   halfWholesalePrice?: number;
   wholesalePrice: number;
+  specialPrice?: number; // سعر خاص
+  lastPurchasePrice?: number; // آخر سعر شراء
   quantity: number;
   inboundQty?: number; // الكميات الواردة
   outboundQty?: number; // الكميات الصادرة
   minAlertQuantity: number;
   warehouseId: string;
-  units?: ProductUnitOption[]; // وحدات قياس متعددة (حبة / كرتون / درزن)
+  units?: ProductUnitOption[]; // وحدات قياس متعددة (حبة / نصف كرتون / كرتون)
   trackExpiry?: boolean; // تفعيل تاريخ الإنتاج والصلاحية للأصناف الغذائية والحساسة
   productionDate?: string;
   expiryDate?: string;
@@ -59,6 +65,8 @@ export interface ProductItem {
   costMethod?: 'AVG' | 'FIFO' | 'LIFO'; // سياسة تقييم التكلفة (#30 الجدد)
   stockLayers?: ProductStockLayer[]; // طبقات الدفعات لحساب FIFO/LIFO (#30 الجدد)
   imageUrl?: string; // صورة الصنف المضغوطة تلقائياً
+  notes?: string; // ملاحظات الصنف
+  accountId?: string; // معرّف الحساب المعزول
 }
 
 export interface ProductStockLayer {
@@ -435,6 +443,7 @@ export interface StoreSettings {
   enableExpiryTracking?: boolean;
   barcodePrefix?: string;
   enableMultiUnits?: boolean;
+  customUnitsList?: Array<{ name: string; factor: number }>;
   enableSubCategories?: boolean;
   enableMobileQuickCount?: boolean;
   preventDuplicateProduct?: boolean;

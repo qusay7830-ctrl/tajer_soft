@@ -1,32 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
-  Check,
-  Tag,
-  Layers,
-  AlertTriangle,
-  CalendarClock,
-  RefreshCw,
-  ShieldCheck,
+  ArrowRight,
+  Search,
   Plus,
-  Trash2,
-  ImagePlus,
   Camera,
+  Calendar,
+  ChevronDown,
+  Trash2,
+  Check,
+  AlertTriangle,
   Loader2,
+  ImagePlus,
+  Barcode as BarcodeIcon,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { ProductUnitOption } from '../../types';
-import { compressImageFile, formatBytesArabic } from '../../utils/mediaPermissions';
+import { ProductItem, ProductUnitOption } from '../../types';
+import { compressImageFile } from '../../utils/mediaPermissions';
 
 const PRESET_CATEGORIES = [
+  'عام',
   'مواد غذائية ومشروبات',
+  'ألبان وأجبان',
+  'منظفات',
   'إلكترونيات',
-  'أجهزة منزلية',
   'مستلزمات مكتبية',
-  'شبكات واتصالات',
   'قطع غيار',
-  'ملابس وأحذية',
-  'مواد بناء وسباكة',
+  'أخرى',
+];
+
+const PRESET_UNITS = [
+  { name: 'كرتون', defaultFactor: 24 },
+  { name: 'نص', defaultFactor: 12 },
+  { name: 'درزن', defaultFactor: 12 },
+  { name: 'باكت', defaultFactor: 10 },
+  { name: 'شدة', defaultFactor: 6 },
+  { name: 'علبة', defaultFactor: 1 },
+  { name: 'حبة', defaultFactor: 1 },
 ];
 
 const generateBarcode = (prefix = '628') => {
@@ -43,1185 +53,921 @@ export const NewProductModal: React.FC = () => {
     storeSettings,
     addProduct,
     updateProduct,
-    addProductBatch,
+    activeAccountId,
   } = useApp();
+
   const editingProduct = modalState.editingProduct;
   const barcodePrefix = storeSettings.barcodePrefix || '628';
 
+  // Mode: 'product' = The Quick Product Modal (Screenshot 1 & 2), 'units' = The Item Units Screen (Screenshot 3)
+  const [modalMode, setModalMode] = useState<'product' | 'units'>('product');
+
+  // Form State: Product
   const [name, setName] = useState('');
-  const [barcode, setBarcode] = useState(() => generateBarcode(barcodePrefix));
-  const [category, setCategory] = useState('مواد غذائية ومشروبات');
-  const [customCategory, setCustomCategory] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [category, setCategory] = useState('عام');
+  const [quantity, setQuantity] = useState<string>('0');
+  const [costPrice, setCostPrice] = useState<string>('0');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [notes, setNotes] = useState('');
   const [unit, setUnit] = useState('حبة');
-  const [costPrice, setCostPrice] = useState<number>(0);
-  const [wholesalePrice, setWholesalePrice] = useState<number>(0);
-  const [halfWholesalePrice, setHalfWholesalePrice] = useState<number>(0);
   const [salePrice, setSalePrice] = useState<number>(0);
-  const [quantity, setQuantity] = useState<number>(0);
-  const [minAlertQuantity, setMinAlertQuantity] = useState<number>(5);
-  const [maxStockQuantity, setMaxStockQuantity] = useState<number>(0);
-  const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id || '');
-  const [aisleNumber, setAisleNumber] = useState('');
-  const [shelfNumber, setShelfNumber] = useState('');
-  const [zoneName, setZoneName] = useState('');
-  const [costMethod, setCostMethod] = useState<'AVG' | 'FIFO' | 'LIFO'>('AVG');
-  const [serialTrackingEnabled, setSerialTrackingEnabled] = useState(false);
-  const [additionalBarcodes, setAdditionalBarcodes] = useState<string[]>([]);
-  const [extraBarcodeInput, setExtraBarcodeInput] = useState('');
 
-  // Multi-Unit Config (supports unlimited extra units: باكت، شدة، كرتون...)
-  type ExtraUnitDraft = {
-    id: string;
-    name: string;
-    conversionFactor: number;
-    costPrice: number;
-    price: number;
-    wholesalePrice: number;
-    barcode: string;
-  };
-  const createDefaultExtraUnit = (idx = 1): ExtraUnitDraft => ({
-    id: `u-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
-    name: idx === 1 ? 'باكت' : 'كرتون',
-    conversionFactor: idx === 1 ? 6 : 24,
-    costPrice: 0,
-    price: 0,
-    wholesalePrice: 0,
-    barcode: '',
-  });
-  const [enableMultiUnit, setEnableMultiUnit] = useState(false);
-  const [extraUnits, setExtraUnits] = useState<ExtraUnitDraft[]>([]);
-
-  // Optional Production & Expiry Tracking (For food/sensitive items)
-  const [enableExpiryTracking, setEnableExpiryTracking] = useState(false);
-  const [productionDate, setProductionDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [expiryDate, setExpiryDate] = useState(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + 6);
-    return d.toISOString().split('T')[0];
-  });
-  const [batchNumber, setBatchNumber] = useState(() => `LOT-${new Date().getFullYear().toString().slice(-2)}-${Math.floor(100 + Math.random() * 900)}`);
-
-  const [formError, setFormError] = useState<string | null>(null);
-  const [imageUrl, setImageUrl] = useState<string>('');
-  const [imageCompressInfo, setImageCompressInfo] = useState<string | null>(null);
-  const [imageError, setImageError] = useState<string | null>(null);
+  // Expiry & Camera
+  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
+  const [expiryDate, setExpiryDate] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
 
+  // Sub-Units State (for «وحدة الصنف» screen)
+  const [extraUnits, setExtraUnits] = useState<ProductUnitOption[]>([]);
+  const [unitsSearchQuery, setUnitsSearchQuery] = useState('');
+  const [showUnitsSearch, setShowUnitsSearch] = useState(false);
+
+  // Add/Edit Sub-Unit Dialog
+  const [unitDialogOpen, setUnitDialogOpen] = useState(false);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [unitDraftName, setUnitDraftName] = useState('كرتون');
+  const [unitDraftFactor, setUnitDraftFactor] = useState('24');
+  const [unitDraftPrice, setUnitDraftPrice] = useState('');
+  const [unitDraftCost, setUnitDraftCost] = useState('');
+  const [unitDraftBarcode, setUnitDraftBarcode] = useState('');
+
+  // Dropdown menus
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+  const [showUnitDropdown, setShowUnitDropdown] = useState(false);
+  const [showWarehouseDropdown, setShowWarehouseDropdown] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Initialize form state
   useEffect(() => {
     if (modalState.newProduct) {
+      setModalMode('product');
       setFormError(null);
       setImageError(null);
-      setImageCompressInfo(null);
+      setShowExpiryPicker(false);
+      setUnitDialogOpen(false);
+      setEditingUnitId(null);
+
       if (editingProduct) {
-        setImageUrl(editingProduct.imageUrl || '');
-        setName(editingProduct.name);
-        setBarcode(editingProduct.barcode || generateBarcode(barcodePrefix));
-        if (PRESET_CATEGORIES.includes(editingProduct.category)) {
-          setCategory(editingProduct.category);
-          setCustomCategory('');
-        } else {
-          setCategory('__custom__');
-          setCustomCategory(editingProduct.category || '');
-        }
-        setUnit(editingProduct.unit || 'حبة');
-        setCostPrice(editingProduct.costPrice || 0);
-        setWholesalePrice(editingProduct.wholesalePrice || 0);
-        setHalfWholesalePrice(editingProduct.halfWholesalePrice || 0);
+        setName(editingProduct.name || '');
+        setDate(editingProduct.productionDate || new Date().toISOString().split('T')[0]);
+        setCategory(editingProduct.category || 'عام');
+        setQuantity(String(editingProduct.quantity ?? 0));
+        setCostPrice(String(editingProduct.costPrice ?? 0));
         setSalePrice(editingProduct.salePrice || 0);
-        setQuantity(editingProduct.quantity || 0);
-        setMinAlertQuantity(editingProduct.minAlertQuantity ?? 5);
-        setMaxStockQuantity(editingProduct.maxStockQuantity ?? 0);
         setWarehouseId(editingProduct.warehouseId || warehouses[0]?.id || '');
-        setAisleNumber(editingProduct.aisleNumber || '');
-        setShelfNumber(editingProduct.shelfNumber || '');
-        setZoneName(editingProduct.zoneName || '');
-        setCostMethod(editingProduct.costMethod || 'AVG');
-        setSerialTrackingEnabled(Boolean(editingProduct.serialTrackingEnabled));
-        setAdditionalBarcodes(editingProduct.additionalBarcodes || []);
-        setExtraBarcodeInput('');
+        setNotes(editingProduct.notes || '');
+        setUnit(editingProduct.unit || 'حبة');
+        setExpiryDate(editingProduct.expiryDate || '');
+        setShowExpiryPicker(Boolean(editingProduct.expiryDate));
+        setImageUrl(editingProduct.imageUrl || '');
 
-        const secUnits = (editingProduct.units || []).filter((u) => !u.isDefault && u.conversionFactor > 1);
-        if (secUnits.length > 0) {
-          setEnableMultiUnit(true);
-          setExtraUnits(
-            secUnits.map((u) => ({
-              id: u.id,
-              name: u.name,
-              conversionFactor: u.conversionFactor,
-              costPrice: u.costPrice ?? Math.round((editingProduct.costPrice || 0) * u.conversionFactor * 100) / 100,
-              price: u.price,
-              wholesalePrice:
-                u.wholesalePrice ?? Math.round((u.price || (editingProduct.salePrice || 0) * u.conversionFactor) * 0.9),
-              barcode: u.barcode || '',
-            }))
-          );
-        } else {
-          setEnableMultiUnit(false);
-          setExtraUnits([]);
-        }
-
-        if (editingProduct.trackExpiry) {
-          setEnableExpiryTracking(true);
-          if (editingProduct.productionDate) setProductionDate(editingProduct.productionDate);
-          if (editingProduct.expiryDate) setExpiryDate(editingProduct.expiryDate);
-          if (editingProduct.batchNumber) setBatchNumber(editingProduct.batchNumber);
-        } else {
-          setEnableExpiryTracking(false);
-        }
+        const subs = (editingProduct.units || []).filter((u) => !u.isDefault && u.conversionFactor > 1);
+        setExtraUnits(subs);
       } else {
         setName('');
-        setBarcode(generateBarcode(barcodePrefix));
-        setCategory('مواد غذائية ومشروبات');
-        setCustomCategory('');
-        setUnit('حبة');
-        setCostPrice(0);
-        setWholesalePrice(0);
-        setHalfWholesalePrice(0);
+        setDate(new Date().toISOString().split('T')[0]);
+        setCategory('عام');
+        setQuantity('0');
+        setCostPrice('0');
         setSalePrice(0);
-        setQuantity(0);
-        setMinAlertQuantity(5);
-        setMaxStockQuantity(0);
         setWarehouseId(warehouses[0]?.id || '');
-        setAisleNumber('');
-        setShelfNumber('');
-        setZoneName('');
-        setCostMethod('AVG');
-        setSerialTrackingEnabled(false);
-        setAdditionalBarcodes([]);
-        setExtraBarcodeInput('');
-        setEnableMultiUnit(false);
-        setExtraUnits([]);
-        setEnableExpiryTracking(false);
+        setNotes('');
+        setUnit('حبة');
+        setExpiryDate('');
+        setShowExpiryPicker(false);
         setImageUrl('');
+        setExtraUnits([
+          {
+            id: `u-${Date.now()}-1`,
+            name: 'كرتون',
+            conversionFactor: 28,
+            price: 0,
+            costPrice: 0,
+            barcode: generateBarcode(barcodePrefix),
+          },
+          {
+            id: `u-${Date.now()}-2`,
+            name: 'نص',
+            conversionFactor: 14,
+            price: 0,
+            costPrice: 0,
+            barcode: generateBarcode(barcodePrefix),
+          },
+        ]);
       }
     }
-  }, [modalState.newProduct, editingProduct, warehouses]);
+  }, [modalState.newProduct, editingProduct, warehouses, barcodePrefix]);
 
   if (!modalState.newProduct) return null;
 
-  const profitAmount = salePrice - costPrice;
-  const profitMarginPct = costPrice > 0 ? Math.round((profitAmount / costPrice) * 100) : 0;
-  const effectiveCategory = category === '__custom__' ? customCategory.trim() || 'عام' : category;
-
-  const resetForm = () => {
-    setName('');
-    setBarcode(generateBarcode(barcodePrefix));
-    setCostPrice(0);
-    setWholesalePrice(0);
-    setHalfWholesalePrice(0);
-    setSalePrice(0);
-    setQuantity(0);
-    setMinAlertQuantity(5);
-    setMaxStockQuantity(0);
-    setAisleNumber('');
-    setShelfNumber('');
-    setZoneName('');
-    setCostMethod('AVG');
-    setSerialTrackingEnabled(false);
-    setAdditionalBarcodes([]);
-    setExtraBarcodeInput('');
-    setEnableMultiUnit(false);
-    setExtraUnits([]);
-    setEnableExpiryTracking(false);
-    setImageUrl('');
-    setImageCompressInfo(null);
-    setImageError(null);
-    setFormError(null);
-  };
-
-  const handleSelectProductImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Image handling
+  const handleSelectImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setImageError(null);
-    setImageCompressInfo(null);
     setIsProcessingImage(true);
     const result = await compressImageFile(file, {
-      maxSide: 280,
-      quality: 0.78,
+      maxSide: 300,
+      quality: 0.8,
       maxFileSizeMB: 8,
-      maxOutputKB: 36,
+      maxOutputKB: 40,
     });
     setIsProcessingImage(false);
     if (!result.ok || !result.dataUrl) {
-      setImageError(result.errorMessage || 'تعذر قراءة أو ضغط صورة الصنف.');
+      setImageError(result.errorMessage || 'تعذر معالجة صورة الصنف.');
       return;
     }
     setImageUrl(result.dataUrl);
-    if (result.compressedBytes) {
-      setImageCompressInfo(
-        `تم ضغط الصورة تلقائياً من ${formatBytesArabic(result.originalBytes)} إلى ${formatBytesArabic(result.compressedBytes)}`
-      );
-    }
   };
 
+  // Close modal
   const handleClose = () => {
-    setFormError(null);
+    setModalMode('product');
     closeModal('newProduct');
   };
 
-  const handleSubmit = () => {
+  // Save product
+  const handleSaveProduct = () => {
     if (!name.trim()) {
-      setFormError('الرجاء كتابة اسم الصنف التجاري أولاً.');
-      return;
-    }
-    if (storeSettings.preventDuplicateProduct !== false) {
-      const normalizedName = name.trim().toLowerCase();
-      const normalizedBarcode = barcode.trim();
-      const duplicate = products.find(
-        (p) =>
-          p.id !== editingProduct?.id &&
-          (p.name.trim().toLowerCase() === normalizedName ||
-            (normalizedBarcode &&
-              (p.barcode === normalizedBarcode ||
-                p.additionalBarcodes?.includes(normalizedBarcode))))
-      );
-      if (duplicate) {
-        setFormError(
-          `تنبيه منع التكرار: الصنف أو الباركود مسجل مسبقاً باسم ("${duplicate.name}").`
-        );
-        return;
-      }
-    }
-    if (salePrice <= 0) {
-      setFormError('الرجاء تحديد سعر البيع الافتتاحي للوحدة الأساسية.');
-      return;
-    }
-    if (costPrice > 0 && salePrice < costPrice) {
-      setFormError('تنبيه: سعر البيع أقل من سعر التكلفة! يرجى مراجعة الأسعار قبل التأسيس.');
-      return;
-    }
-    if (enableMultiUnit) {
-      if (extraUnits.length === 0) {
-        setFormError('الرجاء إضافة وحدة قياس إضافية واحدة على الأقل أو إلغاء تفعيل تعدد الوحدات.');
-        return;
-      }
-      const seenNames = new Set<string>([unit.trim()]);
-      for (const u of extraUnits) {
-        const cleanUName = u.name.trim();
-        if (!cleanUName || u.conversionFactor <= 1) {
-          setFormError('الرجاء إدخال اسم كل وحدة إضافية ومعامل تحويل أكبر من 1.');
-          return;
-        }
-        if (seenNames.has(cleanUName)) {
-          setFormError(`اسم الوحدة "${cleanUName}" مكرر؛ يجب أن يكون لكل وحدة اسم مختلف.`);
-          return;
-        }
-        seenNames.add(cleanUName);
-      }
-    }
-    if (enableExpiryTracking && !expiryDate) {
-      setFormError('الرجاء تحديد تاريخ انتهاء الصلاحية أو إيقاف خيار تتبع الصلاحية.');
-      return;
-    }
-    if (enableExpiryTracking && productionDate && expiryDate && expiryDate <= productionDate) {
-      setFormError('يجب أن يكون تاريخ الانتهاء بعد تاريخ الإنتاج.');
+      setFormError('يرجى إدخال إسم الصنف');
       return;
     }
 
-    setFormError(null);
+    const numQty = Math.max(0, parseFloat(quantity) || 0);
+    const numCost = Math.max(0, parseFloat(costPrice) || 0);
+    const resolvedSale = salePrice > 0 ? salePrice : Math.round(numCost * 1.25);
 
-    let units: ProductUnitOption[] | undefined;
-    if (enableMultiUnit && extraUnits.length > 0) {
-      units = [
-        {
-          id: editingProduct?.units?.find((u) => u.isDefault)?.id || `u-${Date.now()}-1`,
-          name: unit.trim(),
-          conversionFactor: 1,
-          costPrice,
-          price: salePrice,
-          wholesalePrice: wholesalePrice || Math.round(salePrice * 0.88),
-          barcode: barcode.trim(),
-          isDefault: true,
-        },
-        ...extraUnits.map((u, idx) => {
-          const factor = Math.max(2, Number(u.conversionFactor) || 2);
-          const resolvedRetail = u.price > 0 ? u.price : Math.round(salePrice * factor * 0.95);
-          return {
-            id: u.id || `u-${Date.now()}-${idx + 2}`,
-            name: u.name.trim(),
-            conversionFactor: factor,
-            costPrice:
-              u.costPrice > 0
-                ? u.costPrice
-                : Math.round(costPrice * factor * 100) / 100,
-            price: resolvedRetail,
-            wholesalePrice:
-              u.wholesalePrice > 0
-                ? u.wholesalePrice
-                : Math.round(resolvedRetail * 0.9),
-            barcode: u.barcode.trim() || undefined,
-          };
-        }),
-      ];
-    }
+    // Build base unit option
+    const baseUnitOption: ProductUnitOption = {
+      id: editingProduct?.units?.find((u) => u.isDefault)?.id || `u-${Date.now()}-base`,
+      name: unit.trim() || 'حبة',
+      conversionFactor: 1,
+      costPrice: numCost,
+      price: resolvedSale,
+      isDefault: true,
+      barcode: editingProduct?.barcode || generateBarcode(barcodePrefix),
+    };
 
-    const payloadData = {
+    // Ensure all extra units have valid conversion factors and prices
+    const validExtraUnits = extraUnits.map((u, idx) => {
+      const factor = Math.max(2, u.conversionFactor || 2);
+      return {
+        ...u,
+        id: u.id || `u-${Date.now()}-${idx + 1}`,
+        conversionFactor: factor,
+        costPrice: u.costPrice && u.costPrice > 0 ? u.costPrice : Math.round(numCost * factor * 100) / 100,
+        price: u.price && u.price > 0 ? u.price : Math.round(resolvedSale * factor * 0.96),
+        barcode: u.barcode || generateBarcode(barcodePrefix),
+        isDefault: false,
+      };
+    });
+
+    const payload = {
       name: name.trim(),
-      barcode: barcode.trim() || generateBarcode(barcodePrefix),
-      category: effectiveCategory,
-      unit,
-      units,
-      costPrice,
-      wholesalePrice: wholesalePrice || Math.round(salePrice * 0.88),
-      halfWholesalePrice:
-        halfWholesalePrice ||
-        Math.round((salePrice + (wholesalePrice || Math.round(salePrice * 0.88))) / 2),
-      salePrice,
-      quantity: Math.max(0, quantity),
-      minAlertQuantity: Math.max(0, minAlertQuantity),
-      maxStockQuantity: maxStockQuantity > 0 ? maxStockQuantity : undefined,
-      aisleNumber: aisleNumber.trim() || undefined,
-      shelfNumber: shelfNumber.trim() || undefined,
-      zoneName: zoneName.trim() || undefined,
-      costMethod,
-      serialTrackingEnabled,
-      additionalBarcodes: additionalBarcodes.length > 0 ? additionalBarcodes : undefined,
-      imageUrl: imageUrl || undefined,
+      category: category.trim() || 'عام',
+      quantity: numQty,
+      costPrice: numCost,
+      salePrice: resolvedSale,
+      wholesalePrice: Math.round(resolvedSale * 0.9),
       warehouseId: warehouseId || warehouses[0]?.id || '',
-      ...(enableExpiryTracking
-        ? {
-            trackExpiry: true,
-            productionDate,
-            expiryDate,
-            batchNumber: batchNumber.trim() || undefined,
-          }
-        : {
-            trackExpiry: false,
-            productionDate: undefined,
-            expiryDate: undefined,
-            batchNumber: undefined,
-          }),
+      unit: unit.trim() || 'حبة',
+      units: [baseUnitOption, ...validExtraUnits],
+      notes: notes.trim() || undefined,
+      productionDate: date,
+      expiryDate: showExpiryPicker && expiryDate ? expiryDate : undefined,
+      trackExpiry: Boolean(showExpiryPicker && expiryDate),
+      imageUrl: imageUrl || undefined,
+      barcode: editingProduct?.barcode || generateBarcode(barcodePrefix),
+      code: editingProduct?.code || undefined,
+      accountId: activeAccountId,
+      minAlertQuantity: editingProduct?.minAlertQuantity ?? 5,
     };
 
     if (editingProduct) {
       updateProduct({
         ...editingProduct,
-        ...payloadData,
+        ...payload,
       });
     } else {
-      const createdProduct = addProduct(payloadData);
-
-      if (enableExpiryTracking && expiryDate) {
-        addProductBatch({
-          productId: createdProduct.id,
-          productName: createdProduct.name,
-          batchNumber: batchNumber.trim() || `LOT-${Date.now().toString().slice(-4)}`,
-          expiryDate,
-          warrantyMonths: 0,
-          quantity: Math.max(0, quantity),
-          notes: productionDate ? `تاريخ الإنتاج: ${productionDate}` : 'دفعة تأسيس أولية',
-        });
-      }
+      addProduct(payload);
     }
 
-    resetForm();
-    closeModal('newProduct');
+    handleClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-emerald-50/60 dark:bg-slate-800/80">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
-              <Tag className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                {editingProduct ? `تعديل بيانات الصنف (${editingProduct.name})` : 'تأسيس وإضافة صنف جديد في الدليل'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {editingProduct
-                  ? 'تعديل الاسم والأسعار والوحدات والرصيد الافتتاحي بكل مرونة'
-                  : 'الخطوة الإلزامية قبل اختيار الصنف في فواتير المشتريات والمبيعات وحركة المخازن'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+  // UNIT DIALOG ACTIONS
+  const handleOpenAddUnitDialog = () => {
+    setEditingUnitId(null);
+    setUnitDraftName('كرتون');
+    setUnitDraftFactor('24');
+    const factorNum = 24;
+    const baseCostNum = parseFloat(costPrice) || 0;
+    const baseSaleNum = salePrice || baseCostNum * 1.25;
+    setUnitDraftCost(baseCostNum > 0 ? String(Math.round(baseCostNum * factorNum * 100) / 100) : '');
+    setUnitDraftPrice(baseSaleNum > 0 ? String(Math.round(baseSaleNum * factorNum * 0.96)) : '');
+    setUnitDraftBarcode(generateBarcode(barcodePrefix));
+    setUnitDialogOpen(true);
+  };
+
+  const handleOpenEditUnitDialog = (unitOption: ProductUnitOption) => {
+    setEditingUnitId(unitOption.id);
+    setUnitDraftName(unitOption.name);
+    setUnitDraftFactor(String(unitOption.conversionFactor));
+    setUnitDraftCost(unitOption.costPrice ? String(unitOption.costPrice) : '');
+    setUnitDraftPrice(unitOption.price ? String(unitOption.price) : '');
+    setUnitDraftBarcode(unitOption.barcode || generateBarcode(barcodePrefix));
+    setUnitDialogOpen(true);
+  };
+
+  const handleSaveUnitDraft = () => {
+    const cleanName = unitDraftName.trim();
+    if (!cleanName) return;
+    const factor = Math.max(2, parseInt(unitDraftFactor, 10) || 2);
+    const parsedPrice = parseFloat(unitDraftPrice) || 0;
+    const parsedCost = parseFloat(unitDraftCost) || 0;
+
+    if (editingUnitId) {
+      setExtraUnits((prev) =>
+        prev.map((u) =>
+          u.id === editingUnitId
+            ? {
+                ...u,
+                name: cleanName,
+                conversionFactor: factor,
+                price: parsedPrice,
+                costPrice: parsedCost,
+                barcode: unitDraftBarcode.trim() || u.barcode,
+              }
+            : u
+        )
+      );
+    } else {
+      const newOption: ProductUnitOption = {
+        id: `u-${Date.now()}-${extraUnits.length + 1}`,
+        name: cleanName,
+        conversionFactor: factor,
+        price: parsedPrice,
+        costPrice: parsedCost,
+        barcode: unitDraftBarcode.trim() || generateBarcode(barcodePrefix),
+      };
+      setExtraUnits((prev) => [...prev, newOption]);
+    }
+
+    setUnitDialogOpen(false);
+  };
+
+  const handleDeleteUnit = (id: string) => {
+    setExtraUnits((prev) => prev.filter((u) => u.id !== id));
+    setUnitDialogOpen(false);
+  };
+
+  // Filtered units for «وحدة الصنف» screen
+  const filteredUnits = useMemo(() => {
+    if (!unitsSearchQuery.trim()) return extraUnits;
+    const q = unitsSearchQuery.trim().toLowerCase();
+    return extraUnits.filter((u) => u.name.toLowerCase().includes(q) || (name && name.toLowerCase().includes(q)));
+  }, [extraUnits, unitsSearchQuery, name]);
+
+  // Export Units to PDF
+  const handleExportUnitsPdf = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const html = `
+      <!DOCTYPE html>
+      <html dir="rtl" lang="ar">
+      <head>
+        <meta charset="UTF-8">
+        <title>وحدات الصنف - ${name || 'صنف'}</title>
+        <style>
+          body { font-family: 'Tajawal', sans-serif, system-ui; margin: 20px; color: #1e293b; }
+          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #00796B; padding-bottom: 10px; }
+          .title { font-size: 18px; font-weight: bold; color: #00796B; }
+          table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+          th { background-color: #004d40; color: white; padding: 10px 8px; text-align: right; }
+          td { padding: 8px; border: 1px solid #e2e8f0; text-align: right; }
+          tr:nth-child(even) { background-color: #f8fafc; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="title">كشف وحدات القياس والتحويل للصنف: ${name || '---'}</div>
+          <div>الوحدة الأساسية: ${unit}</div>
         </div>
+        <table>
+          <thead>
+            <tr>
+              <th>إسم الصنف</th>
+              <th>اسم الوحدة</th>
+              <th>العبوة</th>
+              <th>الوحدة الاساسية</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${extraUnits
+              .map(
+                (u) => `
+              <tr>
+                <td>${name || '---'}</td>
+                <td><strong>${u.name}</strong></td>
+                <td>${u.conversionFactor}</td>
+                <td>${unit}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+        <script>window.onload = function() { window.print(); }</script>
+      </body>
+      </html>
+    `;
+    printWindow.document.write(html);
+    printWindow.document.close();
+  };
 
-        {/* Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
-          {/* Workflow info notice */}
-          <div className="p-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/70 text-[11px] text-teal-800 dark:text-teal-200 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-            <span>
-              بمجرد حفظ الصنف هنا يصبح متاحاً ومنظماً للاختيار الفوري في فواتير المشتريات والمبيعات ونقطة البيع.
-            </span>
+  const selectedWarehouseName =
+    warehouses.find((w) => w.id === warehouseId)?.name || 'مخزن الإنتاج التام';
+
+  // -------------------------------------------------------------
+  // VIEW 2: SCREEN «وحدة الصنف» (Screenshot 3)
+  // -------------------------------------------------------------
+  if (modalMode === 'units') {
+    return (
+      <div className="fixed inset-0 z-50 bg-slate-100 dark:bg-slate-950 flex flex-col justify-between text-right overflow-x-hidden select-none animate-in fade-in">
+        {/* Top Header: Teal #00796B */}
+        <div className="sticky top-0 z-40 bg-[#00796B] text-white shadow-md">
+          <div className="flex items-center justify-between px-3.5 py-3">
+            {/* Back arrow + Title */}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setModalMode('product')}
+                aria-label="رجوع إلى بطاقة الصنف"
+                className="p-1 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
+              >
+                <ArrowRight className="w-6 h-6" />
+              </button>
+              <h1 className="text-xl font-bold tracking-wide">وحدة الصنف</h1>
+            </div>
+
+            {/* Right icons: Search & PDF */}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowUnitsSearch((prev) => !prev)}
+                className="p-1.5 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
+                title="بحث"
+              >
+                <Search className="w-5 h-5 text-white/90" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportUnitsPdf}
+                className="w-7 h-7 rounded-full bg-[#e53935] hover:bg-[#d32f2f] text-white flex items-center justify-center font-black text-[10px] shadow-sm transition-transform active:scale-90 cursor-pointer"
+                title="تصدير PDF"
+              >
+                <span className="font-sans font-black tracking-tighter">PDF</span>
+              </button>
+            </div>
           </div>
 
-          {formError && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{formError}</span>
-            </div>
-          )}
-
-          {/* Section 1: Identity & Basic Unit */}
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                اسم الصنف التجاري *
-              </label>
+          {/* Search bar inside units screen */}
+          {showUnitsSearch && (
+            <div className="px-3.5 pb-2.5 pt-0 animate-in fade-in">
               <input
                 type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="مثال: مشروب غازي 250مل أو شاشة سامسونج..."
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold"
-                required
+                value={unitsSearchQuery}
+                onChange={(e) => setUnitsSearchQuery(e.target.value)}
+                placeholder="ابحث باسم الوحدة..."
+                className="w-full px-3 py-1.5 rounded-lg bg-white/15 text-white placeholder-white/70 text-xs focus:outline-none focus:bg-white focus:text-slate-900 border border-white/20"
+                autoFocus
               />
             </div>
+          )}
+        </div>
 
-            {/* Product Image Upload + Instant Preview + Auto Compression */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">
-                    صورة الصنف / المنتج (اختياري)
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    تُضغط تلقائياً بحجم فائق الخفة لسرعة التصفح والمزامنة على الجوال
-                  </span>
-                </div>
-                {imageCompressInfo && (
-                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
-                    {imageCompressInfo}
-                  </span>
-                )}
+        {/* Table: 4 Columns (إسم الصنف | اسم الوحدة | العبوة | الوحدة الاساسية) */}
+        <div className="flex-1 overflow-y-auto">
+          <table className="w-full text-right border-collapse select-none">
+            {/* Header: Darker Teal #004d40 */}
+            <thead className="sticky top-0 z-20 bg-[#004d40] text-white text-xs sm:text-sm font-bold shadow-xs">
+              <tr>
+                <th className="py-3 px-3 w-[40%] text-right font-bold truncate">إسم الصنف</th>
+                <th className="py-3 px-2 w-[25%] text-right font-bold truncate">اسم الوحدة</th>
+                <th className="py-3 px-2 w-[18%] text-center font-bold truncate">العبوة</th>
+                <th className="py-3 px-3 w-[17%] text-center font-bold truncate">الوحدة الاساسية</th>
+              </tr>
+            </thead>
+
+            {/* Body */}
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs sm:text-sm">
+              {filteredUnits.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-16 text-center text-slate-400">
+                    <p className="font-bold text-sm text-slate-600 dark:text-slate-400">
+                      لا توجد وحدات فرعية مضافة بعد
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      اضغط على زر (+) في الأسفل لإضافة وحدة كرتون أو نص
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                filteredUnits.map((u, idx) => (
+                  <tr
+                    key={u.id}
+                    onClick={() => handleOpenEditUnitDialog(u)}
+                    className={`hover:bg-teal-50/50 dark:hover:bg-slate-800/60 active:bg-teal-100/60 transition-colors cursor-pointer ${
+                      idx % 2 === 1 ? 'bg-slate-50/40 dark:bg-slate-850/40' : ''
+                    }`}
+                  >
+                    <td className="py-3 px-3 font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      {name || 'صنف بدون اسم'}
+                    </td>
+                    <td className="py-3 px-2 font-bold text-slate-800 dark:text-slate-200 truncate">
+                      {u.name}
+                    </td>
+                    <td className="py-3 px-2 text-center font-mono font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                      {u.conversionFactor}
+                    </td>
+                    <td className="py-3 px-3 text-center text-slate-700 dark:text-slate-300 truncate">
+                      {unit || 'حبة'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Bottom Bar: Teal #00796B with Center Circular (+) Button */}
+        <div className="sticky bottom-0 z-30 bg-[#00796B] px-4 py-2.5 shadow-lg border-t border-teal-700/40">
+          <div className="max-w-md mx-auto flex items-center justify-center min-h-[48px]">
+            <button
+              type="button"
+              onClick={handleOpenAddUnitDialog}
+              aria-label="إضافة وحدة جديدة"
+              className="w-12 h-12 rounded-full bg-white hover:bg-slate-100 active:scale-95 text-[#00796B] flex items-center justify-center shadow-xl transition-transform cursor-pointer border-2 border-[#004d40]"
+              title="إضافة وحدة جديدة"
+            >
+              <Plus className="w-7 h-7 stroke-[3]" />
+            </button>
+          </div>
+        </div>
+
+        {/* DIALOG: إضافة / تعديل وحدة */}
+        {unitDialogOpen && (
+          <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-sm p-4 text-right space-y-3.5">
+              <div className="flex items-center justify-between border-b border-slate-150 dark:border-slate-800 pb-2">
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  {editingUnitId ? 'تعديل وحدة الصنف' : 'إضافة وحدة جديدة'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setUnitDialogOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-20 h-20 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden flex items-center justify-center shrink-0">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt={name || 'صورة الصنف'}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <ImagePlus className="w-7 h-7 text-slate-300 dark:text-slate-600" />
-                  )}
+              {/* اسم الصنف (Read-only) */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  إسم الصنف
+                </label>
+                <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200">
+                  {name || '---'}
                 </div>
+              </div>
 
-                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
-                  <label className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-bold cursor-pointer transition-colors">
-                    {isProcessingImage ? (
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    ) : (
-                      <ImagePlus className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>
-                      {isProcessingImage
-                        ? 'جارٍ ضغط الصورة...'
-                        : imageUrl
-                        ? 'تغيير الصورة'
-                        : 'اختيار صورة من المعرض'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={isProcessingImage}
-                      onChange={handleSelectProductImage}
-                      className="sr-only"
-                    />
-                  </label>
-
-                  <label className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors">
-                    <Camera className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-                    <span>التقاط بالكاميرا</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      disabled={isProcessingImage}
-                      onChange={handleSelectProductImage}
-                      className="sr-only"
-                    />
-                  </label>
-
-                  {imageUrl && (
+              {/* اسم الوحدة */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  اسم الوحدة (مثال: كرتون، نص، درزن، باكت) *
+                </label>
+                <input
+                  type="text"
+                  value={unitDraftName}
+                  onChange={(e) => setUnitDraftName(e.target.value)}
+                  placeholder="كرتون / نص..."
+                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                />
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {PRESET_UNITS.map((p) => (
                     <button
+                      key={p.name}
                       type="button"
                       onClick={() => {
-                        setImageUrl('');
-                        setImageCompressInfo(null);
-                        setImageError(null);
+                        setUnitDraftName(p.name);
+                        setUnitDraftFactor(String(p.defaultFactor));
                       }}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer transition-colors"
+                      className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 text-[10px] font-bold text-slate-700 dark:text-slate-300"
                     >
-                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>إزالة الصورة</span>
+                      {p.name} ({p.defaultFactor})
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
 
-              {imageError && (
-                <div
-                  role="alert"
-                  className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-700 dark:text-rose-300 flex items-start gap-2 leading-relaxed"
-                >
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{imageError}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* العبوة (معامل التحويل) */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  رمز الباركود / SKU
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  العبوة (عدد {unit} في هذه الوحدة) *
                 </label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text"
-                    value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none tabular-nums"
-                  />
+                <input
+                  type="number"
+                  min="2"
+                  value={unitDraftFactor}
+                  onChange={(e) => setUnitDraftFactor(e.target.value)}
+                  placeholder="24"
+                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold"
+                />
+              </div>
+
+              {/* الوحدة الأساسية (عرض فقط) */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  الوحدة الأساسية المقابلة
+                </label>
+                <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {unit}
+                </div>
+              </div>
+
+              {/* Actions: Save / Cancel / Delete */}
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-150 dark:border-slate-800">
+                {editingUnitId ? (
                   <button
                     type="button"
-                    onClick={() => setBarcode(generateBarcode(barcodePrefix))}
-                    title="توليد باركود عشوائي"
-                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 hover:text-emerald-600 cursor-pointer shrink-0"
+                    onClick={() => handleDeleteUnit(editingUnitId)}
+                    className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
+                    <span>حذف</span>
                   </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  التصنيف الرئيسي *
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                >
-                  {PRESET_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                  <option value="__custom__">+ تصنيف مخصص...</option>
-                </select>
-                {category === '__custom__' && (
-                  <input
-                    type="text"
-                    value={customCategory}
-                    onChange={(e) => setCustomCategory(e.target.value)}
-                    placeholder="اكتب اسم التصنيف..."
-                    className="mt-1.5 w-full text-xs px-2.5 py-1.5 rounded-lg border border-emerald-400 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none"
-                  />
+                ) : (
+                  <div />
                 )}
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  وحدة القياس الأساسية *
-                </label>
-                <select
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                >
-                  <option value="حبة">حبة / قطعة</option>
-                  <option value="كرتون">كرتون</option>
-                  <option value="كيلو">كيلوغرام (كيلو)</option>
-                  <option value="علبة">علبة</option>
-                  <option value="رزمة">رزمة</option>
-                  <option value="طقم">طقم</option>
-                  <option value="متر">متر</option>
-                  <option value="لتر">لتر</option>
-                </select>
-              </div>
-            </div>
-
-            {/* باركودات إضافية لنفس الصنف (#19) */}
-            <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  تعدد الباركود لنفس الصنف (باركودات بديلة أو لموردين مختلفين)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={extraBarcodeInput}
-                    onChange={(e) => setExtraBarcodeInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        const clean = extraBarcodeInput.trim();
-                        if (clean && clean !== barcode.trim() && !additionalBarcodes.includes(clean)) {
-                          setAdditionalBarcodes((prev) => [...prev, clean]);
-                          setExtraBarcodeInput('');
-                        }
-                      }
-                    }}
-                    placeholder="أدخل باركود إضافي واضغط +"
-                    className="w-44 text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-                  />
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const clean = extraBarcodeInput.trim();
-                      if (clean && clean !== barcode.trim() && !additionalBarcodes.includes(clean)) {
-                        setAdditionalBarcodes((prev) => [...prev, clean]);
-                        setExtraBarcodeInput('');
-                      }
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    onClick={() => setUnitDialogOpen(false)}
+                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600"
                   >
-                    + إضافة
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveUnitDraft}
+                    className="px-5 py-1.5 rounded-xl bg-[#00796B] hover:bg-[#00695c] text-white text-xs font-bold cursor-pointer shadow-sm"
+                  >
+                    موافق
                   </button>
                 </div>
               </div>
-              {additionalBarcodes.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {additionalBarcodes.map((bc) => (
-                    <span
-                      key={bc}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-slate-700 dark:text-slate-200"
-                    >
-                      <span>{bc}</span>
-                      <button
-                        type="button"
-                        onClick={() => setAdditionalBarcodes((prev) => prev.filter((x) => x !== bc))}
-                        className="text-rose-500 hover:text-rose-700 font-bold cursor-pointer"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
+        )}
+      </div>
+    );
+  }
 
-          {/* Section 2: Pricing & Inventory Link */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                ربط أسعار التكلفة والبيع والرصيد الافتتاحي (للوحدة: {unit})
-              </span>
-              {salePrice > 0 && costPrice > 0 && (
-                <span
-                  className={`text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md ${
-                    profitAmount >= 0
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                  }`}
-                >
-                  الهامش: {profitAmount >= 0 ? `+${profitMarginPct}%` : `${profitMarginPct}%`}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  سعر التكلفة (الشراء)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={costPrice || ''}
-                  onChange={(e) => setCostPrice(parseFloat(e.target.value) || 0)}
-                  placeholder="0.00"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  سعر الجملة
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={wholesalePrice || ''}
-                  onChange={(e) => setWholesalePrice(parseFloat(e.target.value) || 0)}
-                  placeholder="0.00"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  سعر نصف الجملة
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={halfWholesalePrice || ''}
-                  onChange={(e) => setHalfWholesalePrice(parseFloat(e.target.value) || 0)}
-                  placeholder="0.00"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  سعر البيع (تجزئة) *
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={salePrice || ''}
-                  onChange={(e) => setSalePrice(parseFloat(e.target.value) || 0)}
-                  placeholder="0.00"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-emerald-500 dark:border-emerald-600 bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 font-bold font-mono tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  الرصيد الافتتاحي ({unit})
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  حد التنبيه الأدنى ({unit})
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={minAlertQuantity}
-                  onChange={(e) => setMinAlertQuantity(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  المستودع الأساسي
-                </label>
-                <select
-                  value={warehouseId}
-                  onChange={(e) => setWarehouseId(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                >
-                  {warehouses.length === 0 ? (
-                    <option value="">-- لم يتم إنشاء مخزن بعد --</option>
-                  ) : (
-                    warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-            </div>
-
-            {/* الحد الأقصى للمخزون + موقع التموضع الفعلي (الممر / الرف) (#20, #26) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  الحد الأقصى للتخزين ({unit}) — اختياري
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={maxStockQuantity || ''}
-                  onChange={(e) => setMaxStockQuantity(Math.max(0, parseInt(e.target.value) || 0))}
-                  placeholder="بدون حد أقصى"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  رقم الممر بالمخزن (Aisle)
-                </label>
-                <input
-                  type="text"
-                  value={aisleNumber}
-                  onChange={(e) => setAisleNumber(e.target.value)}
-                  placeholder="مثال: A2"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  رقم الرف / القاطع (Shelf)
-                </label>
-                <input
-                  type="text"
-                  value={shelfNumber}
-                  onChange={(e) => setShelfNumber(e.target.value)}
-                  placeholder="مثال: S04"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
-                />
-              </div>
-            </div>
-
-            {/* المنطقة داخل المخزن (#26) + سياسة التكلفة (#30) + تتبع السيريال (#24) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  المنطقة / القسم الداخلي (Zone #26)
-                </label>
-                <input
-                  type="text"
-                  value={zoneName}
-                  onChange={(e) => setZoneName(e.target.value)}
-                  placeholder="مثال: قسم المبردات / الدور 1"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  سياسة تقييم التكلفة (#30)
-                </label>
-                <select
-                  value={costMethod}
-                  onChange={(e) => setCostMethod(e.target.value as 'AVG' | 'FIFO' | 'LIFO')}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold"
-                >
-                  <option value="AVG">المتوسط المرجح (AVG)</option>
-                  <option value="FIFO">الوارد أولاً يصرف أولاً (FIFO)</option>
-                  <option value="LIFO">الوارد أخيراً يصرف أولاً (LIFO)</option>
-                </select>
-              </div>
-              <div className="flex items-end">
-                <label className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 cursor-pointer text-[11px] font-bold text-indigo-800 dark:text-indigo-200">
-                  <input
-                    type="checkbox"
-                    checked={serialTrackingEnabled}
-                    onChange={(e) => setSerialTrackingEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-indigo-600 cursor-pointer"
-                  />
-                  <span>تتبع السيريال / IMEI (#24)</span>
-                </label>
-              </div>
-            </div>
+  // -------------------------------------------------------------
+  // VIEW 1: QUICK PRODUCT MODAL (Screenshot 1 & 2)
+  // -------------------------------------------------------------
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in">
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-sm sm:max-w-md p-4 text-right space-y-3 relative">
+        
+        {formError && (
+          <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1.5 animate-in fade-in">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{formError}</span>
           </div>
+        )}
 
-          {/* Section 3: Multi-Unit Conversion Engine */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-3">
-            <label className="flex items-center justify-between cursor-pointer">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-emerald-600" />
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                    تعدد وحدات القياس للصنف (حبة / باكت / شدة / كرتون)
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    أضف أكثر من وحدة لنفس الصنف مع معامل التحويل وسعر الشراء والبيع لكل وحدة ليتم الخصم من المخزون بدقة
-                  </span>
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={enableMultiUnit}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setEnableMultiUnit(checked);
-                  if (checked && extraUnits.length === 0) {
-                    setExtraUnits([createDefaultExtraUnit(1)]);
-                  }
-                }}
-                className="w-4 h-4 text-emerald-600 rounded cursor-pointer accent-emerald-600"
-              />
-            </label>
-
-            {enableMultiUnit && (
-              <div className="space-y-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-700">
-                <datalist id="extra-unit-presets">
-                  <option value="باكت" />
-                  <option value="شدة" />
-                  <option value="درزن" />
-                  <option value="كرتون" />
-                  <option value="علبة" />
-                  <option value="رزمة" />
-                  <option value="صندوق" />
-                  <option value="شوال" />
-                </datalist>
-
-                {extraUnits.map((eu, uIdx) => (
-                  <div
-                    key={eu.id}
-                    className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                        وحدة إضافية #{uIdx + 1}: 1 {eu.name || 'وحدة'} = {eu.conversionFactor} {unit}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExtraUnits((prev) => prev.filter((_, idx) => idx !== uIdx))
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                        title="حذف هذه الوحدة"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>حذف</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          اسم الوحدة
-                        </label>
-                        <input
-                          type="text"
-                          list="extra-unit-presets"
-                          value={eu.name}
-                          onChange={(e) =>
-                            setExtraUnits((prev) =>
-                              prev.map((row, idx) =>
-                                idx === uIdx ? { ...row, name: e.target.value } : row
-                              )
-                            )
-                          }
-                          placeholder="باكت / كرتون..."
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          معامل التحويل ({unit})
-                        </label>
-                        <input
-                          type="number"
-                          min={2}
-                          value={eu.conversionFactor}
-                          onChange={(e) =>
-                            setExtraUnits((prev) =>
-                              prev.map((row, idx) =>
-                                idx === uIdx
-                                  ? {
-                                      ...row,
-                                      conversionFactor: Math.max(2, parseInt(e.target.value) || 2),
-                                    }
-                                  : row
-                              )
-                            )
-                          }
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono tabular-nums"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          سعر الشراء للوحدة
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={eu.costPrice || ''}
-                          onChange={(e) =>
-                            setExtraUnits((prev) =>
-                              prev.map((row, idx) =>
-                                idx === uIdx
-                                  ? { ...row, costPrice: parseFloat(e.target.value) || 0 }
-                                  : row
-                              )
-                            )
-                          }
-                          placeholder={String(Math.round((costPrice || 0) * eu.conversionFactor * 100) / 100)}
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-sky-300 dark:border-sky-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          سعر التجزئة للوحدة *
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={eu.price || ''}
-                          onChange={(e) =>
-                            setExtraUnits((prev) =>
-                              prev.map((row, idx) =>
-                                idx === uIdx
-                                  ? { ...row, price: parseFloat(e.target.value) || 0 }
-                                  : row
-                              )
-                            )
-                          }
-                          placeholder={String(Math.round((salePrice || 0) * eu.conversionFactor * 0.95))}
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-emerald-400 bg-slate-50 dark:bg-slate-800 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          سعر الجملة للوحدة
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={eu.wholesalePrice || ''}
-                          onChange={(e) =>
-                            setExtraUnits((prev) =>
-                              prev.map((row, idx) =>
-                                idx === uIdx
-                                  ? { ...row, wholesalePrice: parseFloat(e.target.value) || 0 }
-                                  : row
-                              )
-                            )
-                          }
-                          placeholder={String(Math.round((wholesalePrice || salePrice * 0.88) * eu.conversionFactor))}
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold tabular-nums text-indigo-700 dark:text-indigo-300"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          باركود الوحدة (اختياري)
-                        </label>
-                        <input
-                          type="text"
-                          value={eu.barcode}
-                          onChange={(e) =>
-                            setExtraUnits((prev) =>
-                              prev.map((row, idx) =>
-                                idx === uIdx ? { ...row, barcode: e.target.value } : row
-                              )
-                            )
-                          }
-                          placeholder="باركود خاص"
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono tabular-nums"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExtraUnits((prev) => [...prev, createDefaultExtraUnit(prev.length + 1)])
-                    }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ إضافة وحدة قياس أخرى (باكت / كرتون...)</span>
-                  </button>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                    إجمالي الوحدات: {1 + extraUnits.length}
-                  </span>
-                </div>
-              </div>
+        {/* 1. إسم الصنف (Input with (x) clear button on the left - Screenshot 1 & 2) */}
+        <div>
+          <div className="relative">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setFormError(null);
+              }}
+              placeholder="إسم الصنف"
+              className="w-full text-sm sm:text-base font-bold text-center px-8 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-pink-400 focus:bg-pink-50/40 dark:focus:bg-slate-800 transition-colors"
+              autoFocus
+            />
+            {/* Circular (x) clear button on left */}
+            {name.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setName('')}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs font-bold hover:bg-slate-300 cursor-pointer"
+                title="مسح"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
+        </div>
 
-          {/* Section 4: Production & Expiry Date (Optional for Food/Sensitive items) */}
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-3">
-            <label className="flex items-center justify-between cursor-pointer">
-              <div className="flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-amber-600" />
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                    تاريخ الإنتاج والصلاحية (اختياري للأصناف الغذائية والحساسة)
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    يرتبط تلقائياً بسجل التشغيلات لتنبيهك قبل انتهاء الصلاحية
-                  </span>
-                </div>
-              </div>
+        {/* 2. Row: Date with downward circle arrow (left) + مجموعة الصنف (right) */}
+        <div className="flex items-center justify-between gap-3">
+          {/* Left: Date with dark circle arrow */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 bg-transparent border-none focus:outline-none cursor-pointer"
+            />
+            <div className="w-5 h-5 rounded-full bg-slate-700 text-white flex items-center justify-center shrink-0">
+              <ChevronDown className="w-3.5 h-3.5" />
+            </div>
+          </div>
+
+          {/* Right: مجموعة الصنف (Underlined text input / dropdown) */}
+          <div className="flex-1 relative">
+            <div className="relative">
               <input
-                type="checkbox"
-                checked={enableExpiryTracking}
-                onChange={(e) => setEnableExpiryTracking(e.target.checked)}
-                className="w-4 h-4 text-amber-600 rounded cursor-pointer accent-amber-600"
+                type="text"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                onFocus={() => setShowCategoryDropdown(true)}
+                placeholder="مجموعة الصنف"
+                className="w-full text-xs font-bold text-right py-1 border-b-2 border-slate-300 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#00796B]"
               />
-            </label>
+              <button
+                type="button"
+                onClick={() => setShowCategoryDropdown((prev) => !prev)}
+                className="absolute left-0 top-1/2 -translate-y-1/2 text-slate-500"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </button>
+            </div>
 
-            {enableExpiryTracking && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-700">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    تاريخ الإنتاج
-                  </label>
-                  <input
-                    type="date"
-                    value={productionDate}
-                    onChange={(e) => setProductionDate(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    تاريخ انتهاء الصلاحية *
-                  </label>
-                  <input
-                    type="date"
-                    value={expiryDate}
-                    onChange={(e) => setExpiryDate(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-amber-400 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold tabular-nums"
-                    required={enableExpiryTracking}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    رقم التشغيلة (Batch)
-                  </label>
-                  <input
-                    type="text"
-                    value={batchNumber}
-                    onChange={(e) => setBatchNumber(e.target.value)}
-                    placeholder="LOT-26-001"
-                    className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
-                  />
-                </div>
+            {showCategoryDropdown && (
+              <div className="absolute right-0 top-full mt-1 w-full bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-30 text-xs">
+                {PRESET_CATEGORIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      setCategory(c);
+                      setShowCategoryDropdown(false);
+                    }}
+                    className="w-full px-3 py-1.5 text-right hover:bg-teal-50 dark:hover:bg-slate-700 font-semibold"
+                  >
+                    {c}
+                  </button>
+                ))}
               </div>
             )}
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-850 flex items-center justify-between">
+        {/* 3. Row of 2 Rounded Inputs: الكمية الإفتتاحية (right) + تكلفة الوحدة (left) */}
+        <div className="grid grid-cols-2 gap-3">
+          {/* Left: تكلفة الوحدة */}
+          <div className="relative">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={costPrice}
+              onChange={(e) => setCostPrice(e.target.value)}
+              placeholder="تكلفة الوحدة"
+              className="w-full text-xs font-mono font-bold text-center px-7 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#00796B]"
+            />
+            {costPrice !== '' && costPrice !== '0' && (
+              <button
+                type="button"
+                onClick={() => setCostPrice('0')}
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 flex items-center justify-center text-xs hover:bg-slate-300 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Right: الكمية الإفتتاحية */}
+          <div className="relative">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              placeholder="الكمية الإفتتاحية"
+              className="w-full text-xs font-mono font-bold text-center px-7 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#00796B]"
+            />
+            {quantity !== '' && quantity !== '0' && (
+              <button
+                type="button"
+                onClick={() => setQuantity('0')}
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 flex items-center justify-center text-xs hover:bg-slate-300 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* 4. Row: المخزن (Dropdown centered / right aligned with down triangle) */}
+        <div className="relative text-center">
+          <button
+            type="button"
+            onClick={() => setShowWarehouseDropdown((prev) => !prev)}
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 underline decoration-slate-300 hover:text-[#00796B] transition-colors cursor-pointer"
+          >
+            <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
+            <span>{selectedWarehouseName}</span>
+          </button>
+
+          {showWarehouseDropdown && (
+            <div className="absolute right-1/2 translate-x-1/2 top-full mt-1 w-52 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-1 z-30 text-xs">
+              {warehouses.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => {
+                    setWarehouseId(w.id);
+                    setShowWarehouseDropdown(false);
+                  }}
+                  className={`w-full px-3 py-1.5 text-right hover:bg-teal-50 dark:hover:bg-slate-700 font-bold ${
+                    warehouseId === w.id ? 'text-[#00796B] bg-teal-50/50' : ''
+                  }`}
+                >
+                  {w.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 5. Row: ملاحظات on right + Camera & Expiry Date on left */}
+        <div className="flex items-center justify-between gap-3 pt-1">
+          {/* Left: Camera 📷 + Expiry 📅 */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Camera */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-600 dark:text-slate-300 text-sm cursor-pointer relative"
+              title="إرفاق صورة الصنف"
+            >
+              {isProcessingImage ? (
+                <Loader2 className="w-5 h-5 animate-spin text-[#00796B]" />
+              ) : imageUrl ? (
+                <div className="w-6 h-6 rounded border border-emerald-500 overflow-hidden">
+                  <img src={imageUrl} alt="preview" className="w-full h-full object-cover" />
+                </div>
+              ) : (
+                <span className="text-base">📷</span>
+              )}
+            </button>
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept="image/*"
+              onChange={handleSelectImage}
+              className="sr-only"
+            />
+
+            {/* Expiry Calendar */}
+            <button
+              type="button"
+              onClick={() => setShowExpiryPicker((prev) => !prev)}
+              className="inline-flex items-center gap-1 text-xs text-slate-700 dark:text-slate-300 hover:text-[#00796B] transition-colors cursor-pointer"
+              title="تاريخ الإنتهاء"
+            >
+              <span className="text-base">📅</span>
+              <span className="font-semibold">تاريخ الإنتهاء</span>
+            </button>
+          </div>
+
+          {/* Right: ملاحظات (Underlined) */}
+          <div className="flex-1">
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="ملاحظات"
+              className="w-full text-xs font-semibold text-right py-1 border-b-2 border-slate-300 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#00796B]"
+            />
+          </div>
+        </div>
+
+        {/* Optional Expiry Picker Dropdown */}
+        {showExpiryPicker && (
+          <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between text-xs animate-in fade-in">
+            <span className="font-bold text-amber-800 dark:text-amber-300">تاريخ انتهاء الصلاحية:</span>
+            <input
+              type="date"
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              className="text-xs font-mono font-bold px-2 py-1 rounded border border-amber-300 bg-white dark:bg-slate-900"
+            />
+          </div>
+        )}
+
+        {/* 6. Row: الوحدة الاساسية (right) + وحدات أخرى link (left) */}
+        <div className="flex items-center justify-between gap-3 pt-1">
+          {/* Left: وحدات أخرى (Clickable Link to Screenshot 3) */}
+          <button
+            type="button"
+            onClick={() => setModalMode('units')}
+            className="text-xs font-bold text-[#00796B] dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <span>وحدات أخرى</span>
+            {extraUnits.length > 0 && (
+              <span className="w-4 h-4 rounded-full bg-[#00796B] text-white text-[10px] flex items-center justify-center font-mono">
+                {extraUnits.length}
+              </span>
+            )}
+          </button>
+
+          {/* Right: الوحدة الأساسية with dropdown arrow and clear button */}
+          <div className="flex-1 max-w-[170px] relative">
+            <div className="relative">
+              <input
+                type="text"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="الوحدة الاساسية"
+                className="w-full text-xs font-bold text-right py-1 pl-8 border-b-2 border-slate-300 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#00796B]"
+              />
+              <div className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                {unit && (
+                  <button
+                    type="button"
+                    onClick={() => setUnit('')}
+                    className="w-4 h-4 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-[10px]"
+                  >
+                    ×
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowUnitDropdown((prev) => !prev)}
+                  className="w-4 h-4 rounded-full bg-slate-700 text-white flex items-center justify-center text-[10px]"
+                >
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+            {showUnitDropdown && (
+              <div className="absolute left-0 top-full mt-1 w-32 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-30 text-xs">
+                {['حبة', 'قطعة', 'كيلو', 'لتر', 'متر', 'علبة'].map((uName) => (
+                  <button
+                    key={uName}
+                    type="button"
+                    onClick={() => {
+                      setUnit(uName);
+                      setShowUnitDropdown(false);
+                    }}
+                    className="w-full px-3 py-1.5 text-right hover:bg-teal-50 dark:hover:bg-slate-700 font-bold"
+                  >
+                    {uName}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 7. Bottom Actions: موافق (right) + إلغاء (left) */}
+        <div className="flex items-center justify-between pt-3 border-t border-slate-150 dark:border-slate-800">
+          {/* Right: موافق */}
+          <button
+            type="button"
+            onClick={handleSaveProduct}
+            className="px-6 py-2 rounded-lg bg-[#00796B] hover:bg-[#00695c] active:scale-95 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+          >
+            موافق
+          </button>
+
+          {/* Left: إلغاء */}
           <button
             type="button"
             onClick={handleClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             إلغاء
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSubmit}
-            className="flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-xl shadow-xs transition-colors cursor-pointer"
-          >
-            <Check className="w-4 h-4" />
-            <span>{editingProduct ? 'حفظ تعديلات الصنف' : 'حفظ وتأسيس الصنف في الدليل'}</span>
           </button>
         </div>
       </div>

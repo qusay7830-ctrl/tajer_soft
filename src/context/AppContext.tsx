@@ -342,6 +342,16 @@ export const defaultStoreSettings: StoreSettings = {
   enableExpiryTracking: true,
   barcodePrefix: '628',
   enableMultiUnits: true,
+  customUnitsList: [
+    { name: 'حبة', factor: 1 },
+    { name: 'نصف كرتون', factor: 12 },
+    { name: 'كرتون', factor: 24 },
+    { name: 'درزن', factor: 12 },
+    { name: 'باكت', factor: 10 },
+    { name: 'شدة', factor: 6 },
+    { name: 'كيلو جرام', factor: 1 },
+    { name: 'لتر', factor: 1 },
+  ],
   enableSubCategories: true,
   enableMobileQuickCount: true,
   preventDuplicateProduct: true,
@@ -6500,6 +6510,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addProduct = (productData: Omit<ProductItem, 'id'>): ProductItem => {
     const newProduct: ProductItem = {
       ...productData,
+      accountId: productData.accountId || activeAccountId,
+      itemType: productData.itemType || 'stock',
       inboundQty: productData.inboundQty ?? productData.quantity,
       outboundQty: productData.outboundQty ?? 0,
       id: `p-${Date.now()}`,

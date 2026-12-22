@@ -45,6 +45,8 @@ import { NewWarehouseModal } from '../modals/NewWarehouseModal';
 import { StockAdjustmentScreen } from './StockAdjustmentScreen';
 import { DocumentViewButton } from '../DocumentViewButton';
 import { PdfSharePayload } from '../../utils/pdfShare';
+import { OnyxProductsView } from './OnyxProductsView';
+import { ArrowRight } from 'lucide-react';
 
 export const WarehouseView: React.FC = () => {
   const {
@@ -387,9 +389,32 @@ export const WarehouseView: React.FC = () => {
     };
   };
 
+  const isInventoryView = (activeTabSub as string) === 'inventory';
+  if (isInventoryView) {
+    return (
+      <OnyxProductsView
+        onBack={() => setActiveTab('home')}
+        onOpenAdvancedWarehouse={() => setActiveTabSub('transfers')}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
-      
+      <div className="p-2.5 bg-teal-50 dark:bg-slate-800 rounded-xl border border-teal-200 dark:border-teal-800 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setActiveTabSub('inventory')}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#00796B] hover:bg-[#00695c] rounded-xl shadow-xs cursor-pointer"
+        >
+          <ArrowRight className="w-4 h-4" />
+          <span>العودة إلى شاشة الأصناف الرئيسية</span>
+        </button>
+        <span className="text-xs font-bold text-[#00796B] dark:text-teal-400">
+          أدوات إدارة المخازن المتقدمة
+        </span>
+      </div>
+
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
