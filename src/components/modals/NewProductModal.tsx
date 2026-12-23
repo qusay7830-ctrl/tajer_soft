@@ -163,8 +163,6 @@ export const NewProductModal: React.FC = () => {
     }
   }, [modalState.newProduct, editingProduct, warehouses, barcodePrefix]);
 
-  if (!modalState.newProduct) return null;
-
   // Image handling
   const handleSelectImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -393,6 +391,8 @@ export const NewProductModal: React.FC = () => {
 
   const selectedWarehouseName =
     warehouses.find((w) => w.id === warehouseId)?.name || 'مخزن الإنتاج التام';
+
+  if (!modalState.newProduct) return null;
 
   // -------------------------------------------------------------
   // VIEW 2: SCREEN «وحدة الصنف» (Screenshot 3)
