@@ -56,6 +56,26 @@ export const demoWarehouses: Warehouse[] = [
 
 export const demoProducts: ProductItem[] = [
   {
+    id: 'p-milk',
+    name: 'حليب بقري صغير',
+    barcode: '628100123888',
+    category: 'ألبان ومشروبات',
+    unit: 'حبة',
+    costPrice: 163.571,
+    wholesalePrice: 170,
+    halfWholesalePrice: 175,
+    salePrice: 180,
+    quantity: 600,
+    minAlertQuantity: 50,
+    warehouseId: 'wh-main',
+    units: [
+      { id: 'u-milk-1', name: 'حبة', conversionFactor: 1, price: 180, costPrice: 163.571, isDefault: true },
+      { id: 'u-milk-2', name: 'نص', conversionFactor: 14, price: 2440, costPrice: 2290 },
+      { id: 'u-milk-3', name: 'كرتون', conversionFactor: 28, price: 4880, costPrice: 4579.96 },
+    ],
+    productionDate: '2026-12-21',
+  },
+  {
     id: 'p-0',
     name: 'عصير ربيع صغير',
     barcode: '628100123999',
@@ -1104,8 +1124,17 @@ export const demoSupplierQuotes: SupplierQuote[] = [
   },
 ];
 
-// Clean Slate: يبدأ النظام بقاعدة بيانات فارغة ونظيفة لاستقبال إدخالات التاجر اليدوية
-export const initialWarehouses: Warehouse[] = [];
+export const defaultMainWarehouse: Warehouse = {
+  id: 'wh-main',
+  name: 'مخزن الإنتاج التام',
+  location: 'المركز الرئيسي',
+  isReadyGoods: true,
+  itemCount: 0,
+  totalValue: 0,
+};
+
+// يبدأ النظام بالمستودع الافتراضي الأساسي (مخزن الإنتاج التام) لضمان ربط وثبات الأصناف
+export const initialWarehouses: Warehouse[] = [defaultMainWarehouse];
 export const initialProducts: ProductItem[] = [];
 export const initialAccounts: AccountParty[] = [];
 export const initialInvoices: Invoice[] = [];

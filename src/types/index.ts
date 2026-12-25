@@ -30,6 +30,21 @@ export interface ProductUnitOption {
   isDefault?: boolean;
 }
 
+export interface SalePriceRecord {
+  id: string;
+  productId: string;
+  productName: string;
+  unitName: string;
+  conversionFactor: number;
+  salePrice: number;
+  costPrice: number;
+  currency: 'YER' | 'USD' | 'SAR';
+  date: string;
+  accountId: string;
+  notes?: string;
+  barcode?: string;
+}
+
 export interface ProductItem {
   id: string;
   code?: string; // كود / رقم الصنف (مثل أونكس 2700 أو توليد تلقائي)

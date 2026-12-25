@@ -19,11 +19,13 @@ import { ProductItem } from '../../types';
 interface OnyxProductsViewProps {
   onBack?: () => void;
   onOpenAdvancedWarehouse?: () => void;
+  onOpenSalePrices?: () => void;
 }
 
 export const OnyxProductsView: React.FC<OnyxProductsViewProps> = ({
   onBack,
   onOpenAdvancedWarehouse,
+  onOpenSalePrices,
 }) => {
   const {
     products,
@@ -278,6 +280,18 @@ export const OnyxProductsView: React.FC<OnyxProductsViewProps> = ({
                   >
                     <Plus className="w-4 h-4 text-emerald-600" />
                     <span>إضافة صنف جديد</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOptionsMenu(false);
+                      onOpenSalePrices?.();
+                    }}
+                    className="w-full px-4 py-2.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-teal-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer font-bold"
+                  >
+                    <Coins className="w-4 h-4 text-amber-500" />
+                    <span>أسعار البيع</span>
                   </button>
 
                   <button

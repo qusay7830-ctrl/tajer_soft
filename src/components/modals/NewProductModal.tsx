@@ -68,7 +68,7 @@ export const NewProductModal: React.FC = () => {
   const [category, setCategory] = useState('عام');
   const [quantity, setQuantity] = useState<string>('0');
   const [costPrice, setCostPrice] = useState<string>('0');
-  const [warehouseId, setWarehouseId] = useState('');
+  const [warehouseId, setWarehouseId] = useState(() => warehouses[0]?.id || 'wh-main');
   const [notes, setNotes] = useState('');
   const [unit, setUnit] = useState('حبة');
   const [salePrice, setSalePrice] = useState<number>(0);
@@ -88,11 +88,12 @@ export const NewProductModal: React.FC = () => {
   // Add/Edit Sub-Unit Dialog
   const [unitDialogOpen, setUnitDialogOpen] = useState(false);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
-  const [unitDraftName, setUnitDraftName] = useState('كرتون');
-  const [unitDraftFactor, setUnitDraftFactor] = useState('24');
+  const [unitDraftName, setUnitDraftName] = useState('');
+  const [unitDraftFactor, setUnitDraftFactor] = useState('');
   const [unitDraftPrice, setUnitDraftPrice] = useState('');
   const [unitDraftCost, setUnitDraftCost] = useState('');
   const [unitDraftBarcode, setUnitDraftBarcode] = useState('');
+  const [unitDraftError, setUnitDraftError] = useState<string | null>(null);
 
   // Dropdown menus
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
@@ -111,6 +112,7 @@ export const NewProductModal: React.FC = () => {
       setShowExpiryPicker(false);
       setUnitDialogOpen(false);
       setEditingUnitId(null);
+      setUnitDraftError(null);
 
       if (editingProduct) {
         setName(editingProduct.name || '');
@@ -119,7 +121,7 @@ export const NewProductModal: React.FC = () => {
         setQuantity(String(editingProduct.quantity ?? 0));
         setCostPrice(String(editingProduct.costPrice ?? 0));
         setSalePrice(editingProduct.salePrice || 0);
-        setWarehouseId(editingProduct.warehouseId || warehouses[0]?.id || '');
+        setWarehouseId(editingProduct.warehouseId || warehouses[0]?.id || 'wh-main');
         setNotes(editingProduct.notes || '');
         setUnit(editingProduct.unit || 'حبة');
         setExpiryDate(editingProduct.expiryDate || '');
@@ -135,30 +137,14 @@ export const NewProductModal: React.FC = () => {
         setQuantity('0');
         setCostPrice('0');
         setSalePrice(0);
-        setWarehouseId(warehouses[0]?.id || '');
+        setWarehouseId(warehouses[0]?.id || 'wh-main');
         setNotes('');
         setUnit('حبة');
         setExpiryDate('');
         setShowExpiryPicker(false);
         setImageUrl('');
-        setExtraUnits([
-          {
-            id: `u-${Date.now()}-1`,
-            name: 'كرتون',
-            conversionFactor: 28,
-            price: 0,
-            costPrice: 0,
-            barcode: generateBarcode(barcodePrefix),
-          },
-          {
-            id: `u-${Date.now()}-2`,
-            name: 'نص',
-            conversionFactor: 14,
-            price: 0,
-            costPrice: 0,
-            barcode: generateBarcode(barcodePrefix),
-          },
-        ]);
+        // No forced extra units - empty by default unless user adds them via «وحدات أخرى»
+        setExtraUnits([]);
       }
     }
   }, [modalState.newProduct, editingProduct, warehouses, barcodePrefix]);
@@ -201,10 +187,12 @@ export const NewProductModal: React.FC = () => {
     const numCost = Math.max(0, parseFloat(costPrice) || 0);
     const resolvedSale = salePrice > 0 ? salePrice : Math.round(numCost * 1.25);
 
+    const currentBaseUnit = unit.trim() || 'حبة';
+
     // Build base unit option
     const baseUnitOption: ProductUnitOption = {
       id: editingProduct?.units?.find((u) => u.isDefault)?.id || `u-${Date.now()}-base`,
-      name: unit.trim() || 'حبة',
+      name: currentBaseUnit,
       conversionFactor: 1,
       costPrice: numCost,
       price: resolvedSale,
@@ -212,19 +200,24 @@ export const NewProductModal: React.FC = () => {
       barcode: editingProduct?.barcode || generateBarcode(barcodePrefix),
     };
 
-    // Ensure all extra units have valid conversion factors and prices
-    const validExtraUnits = extraUnits.map((u, idx) => {
-      const factor = Math.max(2, u.conversionFactor || 2);
-      return {
-        ...u,
-        id: u.id || `u-${Date.now()}-${idx + 1}`,
-        conversionFactor: factor,
-        costPrice: u.costPrice && u.costPrice > 0 ? u.costPrice : Math.round(numCost * factor * 100) / 100,
-        price: u.price && u.price > 0 ? u.price : Math.round(resolvedSale * factor * 0.96),
-        barcode: u.barcode || generateBarcode(barcodePrefix),
-        isDefault: false,
-      };
-    });
+    // Ensure all extra units are distinct from the base unit and have valid conversion factors
+    const validExtraUnits = extraUnits
+      .filter((u) => u.name.trim().toLowerCase() !== currentBaseUnit.toLowerCase())
+      .map((u, idx) => {
+        const factor = Math.max(2, u.conversionFactor || 2);
+        return {
+          ...u,
+          name: u.name.trim(),
+          id: u.id || `u-${Date.now()}-${idx + 1}`,
+          conversionFactor: factor,
+          costPrice: u.costPrice && u.costPrice > 0 ? u.costPrice : Math.round(numCost * factor * 100) / 100,
+          price: u.price && u.price > 0 ? u.price : Math.round(resolvedSale * factor * 0.96),
+          barcode: u.barcode || generateBarcode(barcodePrefix),
+          isDefault: false,
+        };
+      });
+
+    const resolvedWarehouseId = warehouseId || warehouses[0]?.id || 'wh-main';
 
     const payload = {
       name: name.trim(),
@@ -233,8 +226,8 @@ export const NewProductModal: React.FC = () => {
       costPrice: numCost,
       salePrice: resolvedSale,
       wholesalePrice: Math.round(resolvedSale * 0.9),
-      warehouseId: warehouseId || warehouses[0]?.id || '',
-      unit: unit.trim() || 'حبة',
+      warehouseId: resolvedWarehouseId,
+      unit: currentBaseUnit,
       units: [baseUnitOption, ...validExtraUnits],
       notes: notes.trim() || undefined,
       productionDate: date,
@@ -262,14 +255,12 @@ export const NewProductModal: React.FC = () => {
   // UNIT DIALOG ACTIONS
   const handleOpenAddUnitDialog = () => {
     setEditingUnitId(null);
-    setUnitDraftName('كرتون');
-    setUnitDraftFactor('24');
-    const factorNum = 24;
-    const baseCostNum = parseFloat(costPrice) || 0;
-    const baseSaleNum = salePrice || baseCostNum * 1.25;
-    setUnitDraftCost(baseCostNum > 0 ? String(Math.round(baseCostNum * factorNum * 100) / 100) : '');
-    setUnitDraftPrice(baseSaleNum > 0 ? String(Math.round(baseSaleNum * factorNum * 0.96)) : '');
+    setUnitDraftName('');
+    setUnitDraftFactor('');
+    setUnitDraftCost('');
+    setUnitDraftPrice('');
     setUnitDraftBarcode(generateBarcode(barcodePrefix));
+    setUnitDraftError(null);
     setUnitDialogOpen(true);
   };
 
@@ -280,13 +271,41 @@ export const NewProductModal: React.FC = () => {
     setUnitDraftCost(unitOption.costPrice ? String(unitOption.costPrice) : '');
     setUnitDraftPrice(unitOption.price ? String(unitOption.price) : '');
     setUnitDraftBarcode(unitOption.barcode || generateBarcode(barcodePrefix));
+    setUnitDraftError(null);
     setUnitDialogOpen(true);
+  };
+
+  const handleSelectPresetUnit = (presetName: string, presetFactor: number) => {
+    setUnitDraftName(presetName);
+    setUnitDraftFactor(String(presetFactor));
+    setUnitDraftError(null);
+    const baseCostNum = parseFloat(costPrice) || 0;
+    const baseSaleNum = salePrice || baseCostNum * 1.25;
+    if (baseCostNum > 0) {
+      setUnitDraftCost(String(Math.round(baseCostNum * presetFactor * 100) / 100));
+    }
+    if (baseSaleNum > 0) {
+      setUnitDraftPrice(String(Math.round(baseSaleNum * presetFactor * 0.96)));
+    }
   };
 
   const handleSaveUnitDraft = () => {
     const cleanName = unitDraftName.trim();
-    if (!cleanName) return;
-    const factor = Math.max(2, parseInt(unitDraftFactor, 10) || 2);
+    if (!cleanName) {
+      setUnitDraftError('يرجى إدخال اسم الوحدة');
+      return;
+    }
+    const currentBase = unit.trim() || 'حبة';
+    if (cleanName.toLowerCase() === currentBase.toLowerCase()) {
+      setUnitDraftError(`لا يمكن إضافة "${cleanName}" كوحدة إضافية لأنها الوحدة الأساسية للصنف`);
+      return;
+    }
+    const factor = Math.max(1, parseFloat(unitDraftFactor) || 0);
+    if (factor <= 1) {
+      setUnitDraftError(`يجب أن تكون العبوة أكبر من 1 (${currentBase})`);
+      return;
+    }
+    setUnitDraftError(null);
     const parsedPrice = parseFloat(unitDraftPrice) || 0;
     const parsedCost = parseFloat(unitDraftCost) || 0;
 
@@ -390,7 +409,7 @@ export const NewProductModal: React.FC = () => {
   };
 
   const selectedWarehouseName =
-    warehouses.find((w) => w.id === warehouseId)?.name || 'مخزن الإنتاج التام';
+    warehouses.find((w) => w.id === warehouseId)?.name || warehouses[0]?.name || 'مخزن الإنتاج التام';
 
   if (!modalState.newProduct) return null;
 
@@ -557,49 +576,72 @@ export const NewProductModal: React.FC = () => {
                 <input
                   type="text"
                   value={unitDraftName}
-                  onChange={(e) => setUnitDraftName(e.target.value)}
-                  placeholder="كرتون / نص..."
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                  onChange={(e) => {
+                    setUnitDraftName(e.target.value);
+                    if (unitDraftError) setUnitDraftError(null);
+                  }}
+                  placeholder="اكتب اسم الوحدة الإضافية..."
+                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold focus:outline-none focus:border-[#00796B]"
                 />
+                
+                {/* Presets excluding base unit */}
                 <div className="flex flex-wrap gap-1 mt-1.5">
-                  {PRESET_UNITS.map((p) => (
+                  {PRESET_UNITS.filter((p) => p.name.trim().toLowerCase() !== (unit.trim() || 'حبة').toLowerCase()).map((p) => (
                     <button
                       key={p.name}
                       type="button"
-                      onClick={() => {
-                        setUnitDraftName(p.name);
-                        setUnitDraftFactor(String(p.defaultFactor));
-                      }}
-                      className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+                      onClick={() => handleSelectPresetUnit(p.name, p.defaultFactor)}
+                      className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 hover:text-[#00796B] dark:hover:bg-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                     >
                       {p.name} ({p.defaultFactor})
                     </button>
                   ))}
                 </div>
+
+                {unitDraftError && (
+                  <p className="text-[11px] text-rose-500 font-bold mt-1.5 animate-in fade-in">
+                    {unitDraftError}
+                  </p>
+                )}
               </div>
 
               {/* العبوة (معامل التحويل) */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  العبوة (عدد {unit} في هذه الوحدة) *
+                  العبوة (كمية {unit.trim() || 'الوحدة الأساسية'} في هذه الوحدة) *
                 </label>
                 <input
                   type="number"
                   min="2"
                   value={unitDraftFactor}
-                  onChange={(e) => setUnitDraftFactor(e.target.value)}
-                  placeholder="24"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold"
+                  onChange={(e) => {
+                    setUnitDraftFactor(e.target.value);
+                    if (unitDraftError) setUnitDraftError(null);
+                    const f = parseFloat(e.target.value) || 0;
+                    const baseCostNum = parseFloat(costPrice) || 0;
+                    const baseSaleNum = salePrice || baseCostNum * 1.25;
+                    if (f > 1) {
+                      if (baseCostNum > 0 && !unitDraftCost) {
+                        setUnitDraftCost(String(Math.round(baseCostNum * f * 100) / 100));
+                      }
+                      if (baseSaleNum > 0 && !unitDraftPrice) {
+                        setUnitDraftPrice(String(Math.round(baseSaleNum * f * 0.96)));
+                      }
+                    }
+                  }}
+                  placeholder="مثال: 24"
+                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold focus:outline-none focus:border-[#00796B]"
                 />
               </div>
 
               {/* الوحدة الأساسية (عرض فقط) */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  الوحدة الأساسية المقابلة
+                  الوحدة الأساسية المقابلة للصنف
                 </label>
-                <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {unit}
+                <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                  <span>{unit.trim() || 'حبة'}</span>
+                  <span className="text-[10px] text-teal-600 font-normal">معامل 1</span>
                 </div>
               </div>
 
@@ -646,8 +688,8 @@ export const NewProductModal: React.FC = () => {
   // VIEW 1: QUICK PRODUCT MODAL (Screenshot 1 & 2)
   // -------------------------------------------------------------
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-sm sm:max-w-md p-4 text-right space-y-3 relative">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-sm sm:max-w-md p-4 text-right space-y-3 relative max-h-[92dvh] overflow-y-auto">
         
         {formError && (
           <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1.5 animate-in fade-in">

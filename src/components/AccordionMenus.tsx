@@ -62,6 +62,7 @@ export const AccordionMenus: React.FC = () => {
     vouchers,
     getCurrencyRateInYER,
     storeSettings,
+    setWarehouseInitialSubTab,
   } = useApp();
   const hiddenHomeSections = storeSettings.hiddenHomeSections || [];
   const defaultOrder = ['warehouse', 'accounting', 'products', 'currencies', 'reports'];
@@ -641,7 +642,10 @@ export const AccordionMenus: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('warehouse')}
+                  onClick={() => {
+                    setWarehouseInitialSubTab('price_lists');
+                    setActiveTab('warehouse');
+                  }}
                   className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-teal-500 text-xs font-bold text-slate-800 dark:text-slate-100 text-center cursor-pointer transition-colors"
                 >
                   أسعار البيع

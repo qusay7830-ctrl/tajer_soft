@@ -1296,30 +1296,8 @@ let cleanSlateMigratedInSession = false;
 function ensureCleanSlateMigration() {
   if (cleanSlateMigratedInSession || typeof window === 'undefined') return;
   cleanSlateMigratedInSession = true;
-  if (CURRENT_ACCOUNT_ID === 'default' && !localStorage.getItem('tajer_clean_slate_v2')) {
-    const keysToClear = [
-      'products',
-      'warehouses',
-      'invoices',
-      'vouchers',
-      'accounts',
-      'transfers',
-      'journals',
-      'notifications',
-      'quotes',
-      'supplier_quotes',
-      'installments',
-      'coupons',
-      'batches',
-      'cash_drawers',
-      'daily_closures',
-      'audit_logs',
-      'store_settings',
-      'security_settings',
-    ];
-    keysToClear.forEach((k) => localStorage.removeItem(`${STORAGE_KEY}_${k}`));
-    localStorage.removeItem('tajer_accounts_ledger_v2');
-    localStorage.removeItem('tajer_pin_gate_activated_v1');
+  // حماية البيانات: منع أي عملية تنظيف تلقائي للأصناف أو المخازن أو الحسابات
+  if (typeof localStorage !== 'undefined') {
     localStorage.setItem('tajer_clean_slate_v2', '1');
   }
 }
@@ -4398,8 +4376,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteWarehouse = (id: string): { ok: boolean; message: string } => {
+    if (id === 'wh-main' || warehouses.length <= 1) {
+      return { ok: false, message: 'لا يمكن حذف مستودع الإنتاج التام الافتراضي للنظام.' };
+    }
     const target = warehouses.find((w) => w.id === id);
     if (!target) return { ok: false, message: 'المخزن غير موجود.' };
+    const fallbackWhId = warehouses.find((w) => w.id !== id)?.id || 'wh-main';
+    // نقل الأصناف للمستودع البديل فوراً لمنع ضياع أي صنف
+    setProducts((prev) => {
+      const updated = prev.map((p) => (p.warehouseId === id ? { ...p, warehouseId: fallbackWhId } : p));
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      } catch (err) {
+        console.warn('Storage flush fallback', err);
+      }
+      return updated;
+    });
     setWarehouses((prev) => prev.filter((w) => w.id !== id));
     if (selectedWarehouseId === id) {
       setSelectedWarehouseId(null);
@@ -4408,10 +4400,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       actionType: 'warehouse_delete',
       entityType: 'warehouse',
       entityRef: target.name,
-      description: `حذف المخزن (${target.name})`,
+      description: `حذف المخزن (${target.name}) ونقل أصنافه تلقائياً للمستودع البديل لمنع فقدانها`,
       severity: 'warning',
     });
-    return { ok: true, message: `تم حذف المخزن (${target.name}) بنجاح.` };
+    return { ok: true, message: `تم حذف المخزن (${target.name}) ونقل كافة الأصناف لحمايتها من الضياع.` };
   };
 
   const addAccount = (accountData: Omit<AccountParty, 'id'> & { id?: string }): AccountParty => {
@@ -6508,15 +6500,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addProduct = (productData: Omit<ProductItem, 'id'>): ProductItem => {
+    const resolvedWarehouseId = productData.warehouseId?.trim() || warehouses[0]?.id || 'wh-main';
     const newProduct: ProductItem = {
       ...productData,
+      warehouseId: resolvedWarehouseId,
       accountId: productData.accountId || activeAccountId,
       itemType: productData.itemType || 'stock',
       inboundQty: productData.inboundQty ?? productData.quantity,
       outboundQty: productData.outboundQty ?? 0,
-      id: `p-${Date.now()}`,
+      id: `p-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
     };
-    setProducts((prev) => [newProduct, ...prev]);
+    setProducts((prev) => {
+      const updated = [newProduct, ...prev.filter((p) => p.id !== newProduct.id)];
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      } catch (err) {
+        console.warn('Direct product save fallback', err);
+      }
+      return updated;
+    });
     if (isCloudAuthTrusted(firebaseUser) && firebaseUser) {
       saveItemToCloud(firebaseUser.uid, newProduct).catch(() => {});
     }
@@ -6524,7 +6526,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       actionType: 'product_add',
       entityType: 'product',
       entityRef: newProduct.barcode || newProduct.name,
-      description: `إضافة صنف جديد (${newProduct.name}) برصيد ${newProduct.quantity} ${newProduct.unit}`,
+      description: `إضافة صنف جديد (${newProduct.name}) في المخزن (${warehouses.find((w) => w.id === resolvedWarehouseId)?.name || 'الرئيسي'}) برصيد ${newProduct.quantity} ${newProduct.unit}`,
       severity: 'normal',
       amount: newProduct.salePrice,
     });
@@ -6532,10 +6534,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateProduct = (product: ProductItem) => {
-    const oldProd = products.find((p) => p.id === product.id);
-    setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
+    const resolvedWarehouseId = product.warehouseId?.trim() || warehouses[0]?.id || 'wh-main';
+    const securedProduct: ProductItem = {
+      ...product,
+      warehouseId: resolvedWarehouseId,
+      accountId: product.accountId || activeAccountId,
+    };
+    const oldProd = products.find((p) => p.id === securedProduct.id);
+    setProducts((prev) => {
+      const updated = prev.map((p) => (p.id === securedProduct.id ? securedProduct : p));
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      } catch (err) {
+        console.warn('Direct product update fallback', err);
+      }
+      return updated;
+    });
     if (isCloudAuthTrusted(firebaseUser) && firebaseUser) {
-      saveItemToCloud(firebaseUser.uid, product).catch(() => {});
+      saveItemToCloud(firebaseUser.uid, securedProduct).catch(() => {});
     }
     const priceDiffs: string[] = [];
     if (oldProd) {
@@ -6576,7 +6592,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteProduct = (id: string) => {
     const target = products.find((p) => p.id === id);
-    setProducts((prev) => prev.filter((p) => p.id !== id));
+    setProducts((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      } catch (err) {
+        console.warn('Direct product delete sync fallback', err);
+      }
+      return updated;
+    });
     if (target) {
       if (storeSettings.archiveDeletedProducts !== false) {
         setArchivedProducts((prev) => [target, ...prev.filter((x) => x.id !== target.id)].slice(0, 150));

@@ -46,6 +46,7 @@ import { StockAdjustmentScreen } from './StockAdjustmentScreen';
 import { DocumentViewButton } from '../DocumentViewButton';
 import { PdfSharePayload } from '../../utils/pdfShare';
 import { OnyxProductsView } from './OnyxProductsView';
+import { OnyxSalePricesView } from './OnyxSalePricesView';
 import { ArrowRight } from 'lucide-react';
 
 export const WarehouseView: React.FC = () => {
@@ -394,6 +395,17 @@ export const WarehouseView: React.FC = () => {
     return (
       <OnyxProductsView
         onBack={() => setActiveTab('home')}
+        onOpenAdvancedWarehouse={() => setActiveTabSub('transfers')}
+        onOpenSalePrices={() => setActiveTabSub('price_lists')}
+      />
+    );
+  }
+
+  const isPriceListsView = (activeTabSub as string) === 'price_lists';
+  if (isPriceListsView) {
+    return (
+      <OnyxSalePricesView
+        onBack={() => setActiveTabSub('inventory')}
         onOpenAdvancedWarehouse={() => setActiveTabSub('transfers')}
       />
     );
