@@ -1302,6 +1302,80 @@ function ensureCleanSlateMigration() {
   }
 }
 
+// قراءة بيانات الأصناف المحفوظة بأمان مع تعدد طبقات الحماية لمنع أي فقدان
+function readPersistedProducts(storagePrefix: string, _activeAccId: string): ProductItem[] {
+  if (typeof window === 'undefined') return initialProducts;
+  try {
+    // 1. المفتاح المعزول للحساب النشط
+    const primary = localStorage.getItem(`${storagePrefix}_products`);
+    if (primary) {
+      const parsed = JSON.parse(primary);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    // 2. مفتاح الحساب الرئيسي كاحتياط
+    const defaultPrefix = getScopedStorageKey('default');
+    if (storagePrefix !== defaultPrefix) {
+      const defaultSaved = localStorage.getItem(`${defaultPrefix}_products`);
+      if (defaultSaved) {
+        const parsed = JSON.parse(defaultSaved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    }
+    // 3. مفتاح النظام الكلاسيكي
+    const legacy = localStorage.getItem('tajer_soft_db_v1_products');
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    // 4. النسخة الاحتياطية الشاملة
+    const globalBackup = localStorage.getItem('tajer_products_master_backup');
+    if (globalBackup) {
+      const parsed = JSON.parse(globalBackup);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (err) {
+    console.warn('Failed reading persisted products:', err);
+  }
+  return initialProducts;
+}
+
+// قراءة بيانات المخازن المحفوظة بأمان مع تعدد طبقات الحماية
+function readPersistedWarehouses(storagePrefix: string): Warehouse[] {
+  if (typeof window === 'undefined') return initialWarehouses;
+  try {
+    // 1. المفتاح المعزول للحساب النشط
+    const primary = localStorage.getItem(`${storagePrefix}_warehouses`);
+    if (primary) {
+      const parsed = JSON.parse(primary);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    // 2. مفتاح الحساب الرئيسي كاحتياط
+    const defaultPrefix = getScopedStorageKey('default');
+    if (storagePrefix !== defaultPrefix) {
+      const defaultSaved = localStorage.getItem(`${defaultPrefix}_warehouses`);
+      if (defaultSaved) {
+        const parsed = JSON.parse(defaultSaved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    }
+    // 3. مفتاح النظام الكلاسيكي
+    const legacy = localStorage.getItem('tajer_soft_db_v1_warehouses');
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    // 4. النسخة الاحتياطية الشاملة للمخازن
+    const globalBackup = localStorage.getItem('tajer_warehouses_master_backup');
+    if (globalBackup) {
+      const parsed = JSON.parse(globalBackup);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (err) {
+    console.warn('Failed reading persisted warehouses:', err);
+  }
+  return initialWarehouses;
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   ensureCleanSlateMigration();
   // Theme state
@@ -1729,25 +1803,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>('YER');
 
+  // مؤشر اكتمال قراءة التخزين المحلي لمنع أي تجاوز أثناء التهيئة (Hydration Protection)
+  const [isStorageLoaded, setIsStorageLoaded] = useState<boolean>(false);
+
+  useEffect(() => {
+    setIsStorageLoaded(true);
+  }, []);
+
   const [products, setProducts] = useState<ProductItem[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_products`);
-    if (!saved) return initialProducts;
-    try {
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : initialProducts;
-    } catch {
-      return initialProducts;
-    }
+    return readPersistedProducts(STORAGE_KEY, CURRENT_ACCOUNT_ID);
   });
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_warehouses`);
-    if (!saved) return initialWarehouses;
-    try {
-      return JSON.parse(saved);
-    } catch {
-      return initialWarehouses;
-    }
+    return readPersistedWarehouses(STORAGE_KEY);
   });
 
   const defaultBranchesSeed = (): BranchRecord[] => {
@@ -3822,9 +3890,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auto-save to localStorage + IndexedDB Relational Persistence + FK Check
   useEffect(() => {
+    // 1. حماية التهيئة: منع الحفظ التلقائي قبل اكتمال قراءة التخزين المحلي
+    if (!isStorageLoaded) {
+      return;
+    }
+
+    // 2. منع مسح الأصناف: إذا كانت المصفوفة في الذاكرة فارغة، نتحقق من التخزين أولاً
+    if (products.length === 0) {
+      try {
+        const stored = localStorage.getItem(`${STORAGE_KEY}_products`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            // الذاكرة فارغة لكن التخزين يحتوي على أصناف: استعادة الأصناف للذاكرة فوراً لمنع مسحها
+            setProducts(parsed);
+            return;
+          }
+        }
+      } catch {}
+    }
+
+    // 3. منع مسح المخازن: إذا كان في الذاكرة مخزن واحد فقط، والتخزين به مخازن إضافية أنشأها المستخدم
+    if (warehouses.length <= 1) {
+      try {
+        const stored = localStorage.getItem(`${STORAGE_KEY}_warehouses`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > warehouses.length) {
+            // التخزين يحتوي على مخازن أكثر: استعادتها للذاكرة فوراً لمنع تصفيرها
+            setWarehouses(parsed);
+            return;
+          }
+        }
+      } catch {}
+    }
+
     try {
       localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(products));
       localStorage.setItem(`${STORAGE_KEY}_warehouses`, JSON.stringify(warehouses));
+      if (products.length > 0) {
+        localStorage.setItem('tajer_products_master_backup', JSON.stringify(products));
+      }
+      if (warehouses.length > 0) {
+        localStorage.setItem('tajer_warehouses_master_backup', JSON.stringify(warehouses));
+      }
       localStorage.setItem(`${STORAGE_KEY}_branches`, JSON.stringify(branches));
       localStorage.setItem(`${STORAGE_KEY}_active_branch_id`, activeBranchId);
       localStorage.setItem(`${STORAGE_KEY}_invoices`, JSON.stringify(invoices));
@@ -4353,7 +4462,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: whData.id || `wh-${Date.now()}`,
       branchId: whData.branchId || activeBranch.id,
     };
-    setWarehouses((prev) => [...prev, created]);
+
+    // حفظ فوري ومباشر في التخزين الدائم (localStorage) قبل أي تأخير
+    try {
+      let currentList: Warehouse[] = warehouses;
+      const raw = localStorage.getItem(`${STORAGE_KEY}_warehouses`);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) currentList = parsed;
+        } catch {}
+      }
+      const updated = [...currentList.filter((w) => w.id !== created.id), created];
+      localStorage.setItem(`${STORAGE_KEY}_warehouses`, JSON.stringify(updated));
+      localStorage.setItem('tajer_warehouses_master_backup', JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Direct warehouse save warning:', err);
+    }
+
+    setWarehouses((prev) => [...prev.filter((w) => w.id !== created.id), created]);
     addAuditLog({
       actionType: 'warehouse_add',
       entityType: 'warehouse',
@@ -4365,6 +4492,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateWarehouse = (wh: Warehouse) => {
+    // حفظ فوري ومباشر في التخزين الدائم (localStorage)
+    try {
+      let currentList: Warehouse[] = warehouses;
+      const raw = localStorage.getItem(`${STORAGE_KEY}_warehouses`);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) currentList = parsed;
+        } catch {}
+      }
+      const updated = currentList.map((w) => (w.id === wh.id ? wh : w));
+      localStorage.setItem(`${STORAGE_KEY}_warehouses`, JSON.stringify(updated));
+      localStorage.setItem('tajer_warehouses_master_backup', JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Direct warehouse update warning:', err);
+    }
+
     setWarehouses((prev) => prev.map((w) => (w.id === wh.id ? wh : w)));
     addAuditLog({
       actionType: 'warehouse_edit',
@@ -4387,12 +4531,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const updated = prev.map((p) => (p.warehouseId === id ? { ...p, warehouseId: fallbackWhId } : p));
       try {
         localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+        localStorage.setItem('tajer_products_master_backup', JSON.stringify(updated));
       } catch (err) {
         console.warn('Storage flush fallback', err);
       }
       return updated;
     });
-    setWarehouses((prev) => prev.filter((w) => w.id !== id));
+
+    const updatedWarehouses = warehouses.filter((w) => w.id !== id);
+    try {
+      localStorage.setItem(`${STORAGE_KEY}_warehouses`, JSON.stringify(updatedWarehouses));
+      localStorage.setItem('tajer_warehouses_master_backup', JSON.stringify(updatedWarehouses));
+    } catch (err) {
+      console.warn('Direct warehouse delete sync warning:', err);
+    }
+    setWarehouses(updatedWarehouses);
+
     if (selectedWarehouseId === id) {
       setSelectedWarehouseId(null);
     }
@@ -6510,15 +6664,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       outboundQty: productData.outboundQty ?? 0,
       id: `p-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
     };
-    setProducts((prev) => {
-      const updated = [newProduct, ...prev.filter((p) => p.id !== newProduct.id)];
-      try {
-        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
-      } catch (err) {
-        console.warn('Direct product save fallback', err);
+
+    // حفظ فوري ومباشر في التخزين الدائم (localStorage) قبل أي تأخير
+    try {
+      let currentList: ProductItem[] = products;
+      const raw = localStorage.getItem(`${STORAGE_KEY}_products`);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) currentList = parsed;
+        } catch {}
       }
-      return updated;
-    });
+      const updated = [newProduct, ...currentList.filter((p) => p.id !== newProduct.id)];
+      localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      localStorage.setItem('tajer_products_master_backup', JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Direct product save fallback', err);
+    }
+
+    setProducts((prev) => [newProduct, ...prev.filter((p) => p.id !== newProduct.id)]);
+
     if (isCloudAuthTrusted(firebaseUser) && firebaseUser) {
       saveItemToCloud(firebaseUser.uid, newProduct).catch(() => {});
     }
@@ -6541,15 +6706,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       accountId: product.accountId || activeAccountId,
     };
     const oldProd = products.find((p) => p.id === securedProduct.id);
-    setProducts((prev) => {
-      const updated = prev.map((p) => (p.id === securedProduct.id ? securedProduct : p));
-      try {
-        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
-      } catch (err) {
-        console.warn('Direct product update fallback', err);
+
+    // حفظ فوري ومباشر في التخزين الدائم (localStorage)
+    try {
+      let currentList: ProductItem[] = products;
+      const raw = localStorage.getItem(`${STORAGE_KEY}_products`);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) currentList = parsed;
+        } catch {}
       }
-      return updated;
-    });
+      const updated = currentList.map((p) => (p.id === securedProduct.id ? securedProduct : p));
+      localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      localStorage.setItem('tajer_products_master_backup', JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Direct product update fallback', err);
+    }
+
+    setProducts((prev) => prev.map((p) => (p.id === securedProduct.id ? securedProduct : p)));
+
     if (isCloudAuthTrusted(firebaseUser) && firebaseUser) {
       saveItemToCloud(firebaseUser.uid, securedProduct).catch(() => {});
     }
@@ -6592,15 +6768,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteProduct = (id: string) => {
     const target = products.find((p) => p.id === id);
-    setProducts((prev) => {
-      const updated = prev.filter((p) => p.id !== id);
-      try {
-        localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
-      } catch (err) {
-        console.warn('Direct product delete sync fallback', err);
+
+    // حفظ فوري ومباشر في التخزين الدائم (localStorage)
+    try {
+      let currentList: ProductItem[] = products;
+      const raw = localStorage.getItem(`${STORAGE_KEY}_products`);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) currentList = parsed;
+        } catch {}
       }
-      return updated;
-    });
+      const updated = currentList.filter((p) => p.id !== id);
+      localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(updated));
+      localStorage.setItem('tajer_products_master_backup', JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Direct product delete sync fallback', err);
+    }
+
+    setProducts((prev) => prev.filter((p) => p.id !== id));
     if (target) {
       if (storeSettings.archiveDeletedProducts !== false) {
         setArchivedProducts((prev) => [target, ...prev.filter((x) => x.id !== target.id)].slice(0, 150));

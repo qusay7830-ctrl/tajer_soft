@@ -36,13 +36,18 @@ const DEFAULT_ACCOUNT: AppAccountProfile = {
 };
 
 /**
- * جلب معرّف الحساب النشط حالياً
+ * جلب معرّف الحساب النشط حالياً مع ضمان ثباته التام في localStorage
  */
 export function getActiveAccountId(): string {
   if (typeof window === 'undefined') return 'default';
   try {
     const saved = localStorage.getItem(ACTIVE_ACCOUNT_STORAGE_KEY);
-    return saved && saved.trim() ? saved.trim() : 'default';
+    if (saved && saved.trim()) {
+      return saved.trim();
+    }
+    // تثبيت دائم لمعرف الحساب النشط لمنع رجوعه لأي قيمة عشوائية
+    localStorage.setItem(ACTIVE_ACCOUNT_STORAGE_KEY, 'default');
+    return 'default';
   } catch {
     return 'default';
   }
@@ -53,7 +58,7 @@ export function getActiveAccountId(): string {
  * مثال: tajer_db_default أو tajer_db_acc_google_123
  */
 export function getScopedStorageKey(accountId?: string): string {
-  const id = accountId || getActiveAccountId();
+  const id = (accountId && accountId.trim()) || getActiveAccountId();
   return `tajer_db_${id}`;
 }
 
@@ -73,6 +78,10 @@ export function getAccountsRegistry(): AppAccountProfile[] {
   } catch {
     // ignore parse error
   }
+  // تثبيت الحساب الافتراضي في السجل
+  try {
+    localStorage.setItem(ACCOUNTS_REGISTRY_STORAGE_KEY, JSON.stringify([DEFAULT_ACCOUNT]));
+  } catch {}
   return [DEFAULT_ACCOUNT];
 }
 
@@ -89,7 +98,7 @@ export function saveAccountsRegistry(list: AppAccountProfile[]): void {
 }
 
 /**
- * جلب بيانات الحساب النشط حالياً بالكامل
+ * جلب بيانات الحساب النشط حالياً بالكامل مع تسجيله تلقائياً إذا لم يكن موجوداً
  */
 export function getActiveAccountProfile(): AppAccountProfile {
   const activeId = getActiveAccountId();
@@ -97,10 +106,17 @@ export function getActiveAccountProfile(): AppAccountProfile {
   const found = list.find((acc) => acc.id === activeId);
   if (found) return found;
 
-  if (list.length > 0) {
-    return list[0];
-  }
-  return DEFAULT_ACCOUNT;
+  const newProfile: AppAccountProfile = {
+    id: activeId,
+    name: activeId === 'default' ? 'الحساب الرئيسي (المتجر)' : `حساب (${activeId})`,
+    provider: 'local',
+    createdAt: new Date().toISOString(),
+    lastActiveAt: new Date().toISOString(),
+    isDefault: activeId === 'default',
+    color: 'emerald',
+  };
+  saveAccountsRegistry([...list, newProfile]);
+  return newProfile;
 }
 
 /**

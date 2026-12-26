@@ -148,6 +148,13 @@ async function replaceStoreRecords(
     }
     const tx = db.transaction(storeName, 'readwrite');
     const store = tx.objectStore(storeName);
+
+    // حماية حيوية: منع مسح الأصناف أو المخازن إذا وصلت مصفوفة فارغة بسبب تأخر التحميل
+    if ((storeName === 'products' || storeName === 'warehouses') && (!records || records.length === 0)) {
+      tx.oncomplete = () => resolve();
+      return;
+    }
+
     store.clear();
     for (const rec of records) {
       if (rec && rec.id) {
