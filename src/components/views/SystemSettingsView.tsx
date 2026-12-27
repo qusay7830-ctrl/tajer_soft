@@ -1,31 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
-  User,
+  Contact,
   Printer,
-  ShieldCheck,
-  FolderTree,
-  Boxes,
-  Scale,
-  Database,
-  Receipt,
-  Percent,
-  Barcode,
-  Bell,
-  SlidersHorizontal,
-  KeyRound,
   Lock,
-  ChevronLeft,
-  Sparkles,
+  Building2,
+  ShoppingBasket,
+  Boxes,
+  Save,
+  Receipt,
+  FileSpreadsheet,
+  Barcode,
+  Inbox,
+  LayoutGrid,
+  User,
   CheckCircle2,
-  AlertCircle,
   Sun,
   Moon,
+  Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { PersonalDataOnyxPanel } from '../settings/PersonalDataOnyxPanel';
+import { PrintOptionsOnyxPanel } from '../settings/PrintOptionsOnyxPanel';
 import {
-  PersonalDataPanel,
-  PrintOptionsPanel,
   SecurityOptionsPanel,
   CategoriesPanel,
   ItemGroupsPanel,
@@ -56,89 +54,24 @@ export type SettingsListItemId =
 interface SettingsItemDef {
   id: SettingsListItemId;
   title: string;
-  subtitle: string;
   icon: React.ElementType;
 }
 
+// قائمة الإعدادات الرئيسية الـ 13 حرفياً بنفس الترتيب والأيقونات الدائرية الزرقاء في الصورة المرفقة
 const SETTINGS_ITEMS: SettingsItemDef[] = [
-  {
-    id: 'personal_data',
-    title: 'البيانات الشخصية',
-    subtitle: 'اسم المتجر، اسم التاجر، رقم الهاتف، العنوان، وبيانات الهوية',
-    icon: User,
-  },
-  {
-    id: 'print_options',
-    title: 'خيارات الطباعة',
-    subtitle: 'مقاس الورق (A4 / 80mm)، ترويسة وتذييل الفاتورة، والطباعة التلقائية',
-    icon: Printer,
-  },
-  {
-    id: 'security_options',
-    title: 'خيارات الأمان',
-    subtitle: 'رمز الأمان (PIN)، قفل الشاشة التلقائي، وصلاحيات العمليات',
-    icon: ShieldCheck,
-  },
-  {
-    id: 'categories',
-    title: 'التصنيفات',
-    subtitle: 'إدارة أقسام وتصنيفات المنتجات والأصناف التجارية',
-    icon: FolderTree,
-  },
-  {
-    id: 'item_groups',
-    title: 'مجموعة الصنف',
-    subtitle: 'باقات الأصناف، العروض المجمعة، وتصنيف المجموعات السلعية',
-    icon: Boxes,
-  },
-  {
-    id: 'units',
-    title: 'وحدات القياس',
-    subtitle: 'وحدات القياس (حبة، كرتون، درزن، باكت، كيلو) ومعاملات التحويل',
-    icon: Scale,
-  },
-  {
-    id: 'backup_options',
-    title: 'خيارات حفظ البيانات',
-    subtitle: 'النسخ الاحتياطي السحابي، تصدير ملفات JSON، واستعادة البيانات',
-    icon: Database,
-  },
-  {
-    id: 'thermal_printer',
-    title: 'الطابعة الحرارية',
-    subtitle: 'إعدادات طابعات الإيصالات 80mm/58mm، البلوتوث وتغذية الورق',
-    icon: Receipt,
-  },
-  {
-    id: 'tax',
-    title: 'الضريبة',
-    subtitle: 'ضريبة القيمة المضافة (VAT)، النسبة المئوية، والرقم الضريبي',
-    icon: Percent,
-  },
-  {
-    id: 'barcode_printer',
-    title: 'طابعة باركود الأصناف',
-    subtitle: 'مقاس ملصقات الباركود، طباعة الأسعار، وتصميم بطاقة الصنف',
-    icon: Barcode,
-  },
-  {
-    id: 'notifications',
-    title: 'خيارات الإشعارات',
-    subtitle: 'تنبيهات نواقص المخزون، تواريخ الصلاحية، وأصوات الباركود',
-    icon: Bell,
-  },
-  {
-    id: 'other_options',
-    title: 'خيارات أخرى',
-    subtitle: 'الوضع الليلي، العملة الافتراضية، الذكاء الاصطناعي، والدعم الفني',
-    icon: SlidersHorizontal,
-  },
-  {
-    id: 'subscription',
-    title: 'تفعيل الاشتراك',
-    subtitle: 'ترخيص وتفعيل النسخة السحابية المتكاملة للنظام',
-    icon: KeyRound,
-  },
+  { id: 'personal_data', title: 'البيانات الشخصية', icon: Contact },
+  { id: 'print_options', title: 'خيارات الطباعة', icon: Printer },
+  { id: 'security_options', title: 'خيارات الأمان', icon: Lock },
+  { id: 'categories', title: 'التصنيفات', icon: Building2 },
+  { id: 'item_groups', title: 'مجموعة الصنف', icon: ShoppingBasket },
+  { id: 'units', title: 'وحدات القياس', icon: Boxes },
+  { id: 'backup_options', title: 'خيارات حفظ البيانات', icon: Save },
+  { id: 'thermal_printer', title: 'الطابعة الحرارية', icon: Receipt },
+  { id: 'tax', title: 'الضريبة', icon: FileSpreadsheet },
+  { id: 'barcode_printer', title: 'طابعة باركود الأصناف', icon: Barcode },
+  { id: 'notifications', title: 'خيارات الإشعارات', icon: Inbox },
+  { id: 'other_options', title: 'خيارات أخرى', icon: LayoutGrid },
+  { id: 'subscription', title: 'تفعيل الاشتراك', icon: User },
 ];
 
 export const SystemSettingsView: React.FC = () => {
@@ -154,7 +87,9 @@ export const SystemSettingsView: React.FC = () => {
     unlockSettingsWithPin,
     lockSettingsPanel,
     lockApp,
-    setIsAiAssistantOpen,
+    activeAccountId,
+    activeAccountProfile,
+    subscription,
   } = useApp();
 
   const [activeItemId, setActiveItemId] = useState<SettingsListItemId | null>(null);
@@ -172,6 +107,15 @@ export const SystemSettingsView: React.FC = () => {
     const t = setTimeout(() => setToastMsg(null), 3200);
     return () => clearTimeout(t);
   }, [toastMsg]);
+
+  // التحقق من حساب المالك (owner) لفتح تفعيل الاشتراك تلقائياً له
+  const isOwner =
+    activeAccountId === 'owner' ||
+    activeAccountId === 'admin_owner' ||
+    Boolean(activeAccountProfile?.isDefault) ||
+    activeAccountProfile?.name?.includes('مالك') ||
+    (activeAccountProfile?.provider === 'google' &&
+      activeAccountProfile?.email === 'qusay7830@gmail.com');
 
   // Handle cross-navigation from other parts of the app
   useEffect(() => {
@@ -217,7 +161,7 @@ export const SystemSettingsView: React.FC = () => {
           }}
           className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xl space-y-4 text-center"
         >
-          <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-[#00796B] dark:text-teal-400 flex items-center justify-center mx-auto shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-[#16809c] flex items-center justify-center mx-auto shadow-sm">
             <Lock className="w-7 h-7" />
           </div>
           <div className="space-y-1">
@@ -239,7 +183,7 @@ export const SystemSettingsView: React.FC = () => {
               setPinError(null);
             }}
             placeholder="••••"
-            className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center text-xl font-mono tracking-widest font-black text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00796B]"
+            className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center text-xl font-mono tracking-widest font-black text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#16809c]"
           />
           {pinError && (
             <div className="text-xs font-bold text-rose-600 dark:text-rose-400">
@@ -249,7 +193,7 @@ export const SystemSettingsView: React.FC = () => {
           <div className="flex items-center gap-2 pt-1">
             <button
               type="submit"
-              className="flex-1 py-3 rounded-xl bg-[#00796B] hover:bg-[#00695c] text-white text-xs font-black cursor-pointer shadow-sm transition-all"
+              className="flex-1 py-3 rounded-xl bg-[#16809c] hover:bg-[#13768f] text-white text-xs font-black cursor-pointer shadow-sm transition-all"
             >
               فتح الإعدادات
             </button>
@@ -266,16 +210,13 @@ export const SystemSettingsView: React.FC = () => {
     );
   }
 
-  // Active Sub-panel Screen
-  const activeItemDef = activeItemId ? SETTINGS_ITEMS.find((i) => i.id === activeItemId) : null;
-
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-16 text-right select-text" dir="rtl">
-      {/* 1. الشريط العلوي بلون أزرق مخضر (#00796B) مع سهم رجوع */}
-      <header className="sticky top-0 z-30 bg-[#00796B] dark:bg-[#00695c] text-white shadow-md">
-        <div className="max-w-2xl mx-auto px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
+      {/* 1. الشريط العلوي بلون أزرق مخضر (#16809c) مع سهم رجوع وعنوان «إعدادات» مطابق للصور */}
+      <header className="sticky top-0 z-30 bg-[#16809c] dark:bg-[#13768f] text-white shadow-md">
+        <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-3">
           {/* سهم الرجوع + العنوان */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -285,15 +226,15 @@ export const SystemSettingsView: React.FC = () => {
                   setActiveTab('home');
                 }
               }}
-              className="p-2 -mr-1.5 rounded-xl hover:bg-white/15 active:bg-white/25 text-white transition-colors cursor-pointer shrink-0"
+              className="p-1.5 -mr-1 rounded-xl hover:bg-white/15 active:bg-white/25 text-white transition-colors cursor-pointer shrink-0"
               title={activeItemId ? 'رجوع لقائمة الإعدادات' : 'رجوع للشاشة الرئيسية'}
               aria-label="رجوع"
             >
               <ArrowRight className="w-5 h-5" />
             </button>
 
-            <h1 className="text-base sm:text-lg font-black text-white truncate">
-              {activeItemDef ? activeItemDef.title : 'الإعدادات'}
+            <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
+              إعدادات
             </h1>
           </div>
 
@@ -329,15 +270,15 @@ export const SystemSettingsView: React.FC = () => {
       </header>
 
       {/* 2. المحتوى الرئيسي */}
-      <main className="w-full max-w-2xl mx-auto px-3 sm:px-4 pt-3.5 sm:pt-5 space-y-3 sm:space-y-3.5">
-        {/* إذا كان المستخدم داخل أحد العناصر الفرعية 1-12 */}
-        {activeItemId && activeItemId !== 'subscription' ? (
-          <div className="animate-in fade-in slide-in-from-right-4 duration-200">
+      <main className="w-full max-w-md mx-auto px-3 sm:px-4 pt-3.5 space-y-3">
+        {/* إذا كان المستخدم داخل أحد الأقسام الفرعية */}
+        {activeItemId ? (
+          <div className="animate-in fade-in duration-150">
             {activeItemId === 'personal_data' && (
-              <PersonalDataPanel onNotify={showToast} onBack={() => setActiveItemId(null)} />
+              <PersonalDataOnyxPanel onNotify={showToast} onBack={() => setActiveItemId(null)} />
             )}
             {activeItemId === 'print_options' && (
-              <PrintOptionsPanel onNotify={showToast} onBack={() => setActiveItemId(null)} />
+              <PrintOptionsOnyxPanel onNotify={showToast} onBack={() => setActiveItemId(null)} />
             )}
             {activeItemId === 'security_options' && (
               <SecurityOptionsPanel onNotify={showToast} onBack={() => setActiveItemId(null)} />
@@ -369,90 +310,92 @@ export const SystemSettingsView: React.FC = () => {
             {activeItemId === 'other_options' && (
               <OtherOptionsPanel onNotify={showToast} onBack={() => setActiveItemId(null)} />
             )}
+            {activeItemId === 'subscription' && isOwner && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs space-y-4">
+                <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                  <div className="w-12 h-12 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                      إدارة الاشتراك (حساب المالك)
+                    </h3>
+                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                      النسخة مفعلة بشكل دائم لحساب المالك المعتمد ✓
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl">
+                  <div className="flex justify-between py-1 border-b border-slate-200/60 dark:border-slate-700">
+                    <span className="font-bold">حالة الترخيص:</span>
+                    <span className="text-emerald-600 font-bold">نشط ومفعل بالكامل (Full Pro)</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-200/60 dark:border-slate-700">
+                    <span className="font-bold">معرف المالك:</span>
+                    <span className="font-mono">{activeAccountId}</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-200/60 dark:border-slate-700">
+                    <span className="font-bold">حزم العمليات:</span>
+                    <span>غير محدودة (Unlimited)</span>
+                  </div>
+                  <div className="flex justify-between py-1">
+                    <span className="font-bold">المزامنة السحابية:</span>
+                    <span className="text-teal-600 font-bold">مفعلة وتعمل بنجاح</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveItemId(null)}
+                  className="w-full py-2.5 rounded-xl bg-[#16809c] text-white font-bold text-xs shadow-xs"
+                >
+                  العودة لقائمة الإعدادات
+                </button>
+              </div>
+            )}
           </div>
         ) : (
-          /* القائمة العمودية النظيفة المناسبة للجوال (13 عنصراً مرتبة بدقة) */
-          <div className="space-y-3 animate-in fade-in duration-150">
-            {/* بطاقة مميزة للوصول السريع للذكاء الاصطناعي ومساعد التطبيق (الحفاظ على الإضافات السابقة) */}
-            <div
-              onClick={() => setIsAiAssistantOpen(true)}
-              className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white shadow-md flex items-center justify-between gap-3 cursor-pointer hover:opacity-95 active:scale-99 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5 text-yellow-300 animate-pulse" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-xs sm:text-sm font-black flex items-center gap-1.5 truncate">
-                    <span>الذكاء الاصطناعي ومساعد للتطبيق</span>
-                    <span className="px-1.5 py-0.2 rounded-md bg-white/25 text-[10px] font-bold">نشط ✨</span>
-                  </h3>
-                  <p className="text-[11px] text-purple-100 truncate mt-0.5">
-                    توليد الصور والفيديوهات، قراءة الفواتير، وتحليل الأعمال
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="px-3 py-1.5 rounded-xl bg-white text-purple-900 font-bold text-xs shadow-xs hover:bg-purple-50 shrink-0 cursor-pointer"
-              >
-                فتح
-              </button>
-            </div>
+          /* القائمة العمودية النظيفة المناسبة للجوال (13 عنصراً مرتبة حرفياً كما في الصورة المرفقة) */
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden animate-in fade-in duration-150">
+            {SETTINGS_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isSubscription = item.id === 'subscription';
 
-            {/* القائمة العمودية النظيفة (أيقونات دائرية زرقاء، فاصل خفيف، سهم > يسار كل صف) */}
-            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80">
-              {SETTINGS_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isSubscription = item.id === 'subscription';
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      if (isSubscription) {
-                        setShowSubscriptionAlert(true);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (isSubscription) {
+                      if (isOwner) {
+                        setActiveItemId('subscription');
                       } else {
-                        setActiveItemId(item.id);
+                        setShowSubscriptionAlert(true);
                       }
-                    }}
-                    className="w-full px-4 py-3.5 sm:py-4 min-h-[64px] flex items-center justify-between text-right hover:bg-slate-50/90 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 transition-colors cursor-pointer group"
-                  >
-                    {/* يمين: أيقونة دائرية زرقاء + اسم العنصر ووصفه */}
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-blue-600 dark:bg-blue-500 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0 text-right">
-                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                          {item.title}
-                        </h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed line-clamp-1">
-                          {item.subtitle}
-                        </p>
-                      </div>
+                    } else {
+                      setActiveItemId(item.id);
+                    }
+                  }}
+                  className="w-full px-4 py-3.5 min-h-[58px] flex items-center justify-between text-right hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 transition-colors cursor-pointer group"
+                >
+                  {/* يمين: أيقونة دائرية زرقاء + اسم العنصر بدقة */}
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-[#0288d1] text-white flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
+                      <Icon className="w-5 h-5" />
                     </div>
-
-                    {/* يسار: شارة مقفل لتفعيل الاشتراك + سهم > */}
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      {isSubscription && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 flex items-center gap-1 shadow-2xs">
-                          <Lock className="w-3 h-3" />
-                          <span>مقفل</span>
-                        </span>
-                      )}
-                      <ChevronLeft className="w-5 h-5 text-slate-400 dark:text-slate-500 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    <span className="text-[15px] font-bold text-slate-800 dark:text-slate-100">
+                      {item.title}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </main>
 
-      {/* 3. نافذة تنبيه «تفعيل الاشتراك» المطلوبة بدقة */}
+      {/* 3. نافذة تنبيه «تفعيل الاشتراك» المطلوبة بدقة للأجهزة والعامة */}
       {showSubscriptionAlert && (
         <div
           role="dialog"
@@ -469,7 +412,7 @@ export const SystemSettingsView: React.FC = () => {
               <Lock className="w-8 h-8" />
             </div>
 
-            {/* العنوان والرسالة المطلوبة بالحرف */}
+            {/* العنوان والرسالة المعتمدة حرفياً */}
             <div className="space-y-2">
               <h3 className="text-base font-black text-slate-900 dark:text-white">
                 تفعيل الاشتراك
@@ -483,7 +426,7 @@ export const SystemSettingsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowSubscriptionAlert(false)}
-              className="w-full py-3 rounded-2xl bg-[#00796B] hover:bg-[#00695c] text-white font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
+              className="w-full py-3 rounded-2xl bg-[#16809c] hover:bg-[#13768f] text-white font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
             >
               حسناً
             </button>

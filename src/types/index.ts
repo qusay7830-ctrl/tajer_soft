@@ -412,6 +412,10 @@ export interface StoreSettings {
   address: string;
   vatNumber: string;
   crNumber: string;
+  signatureUrl?: string; // توقيع المنشأة / الفاتورة
+  englishName?: string; // الاسم بالإنجليزية (Name)
+  englishAddress?: string; // العنوان بالإنجليزية (Address)
+  accountVerificationTemplate?: string; // نموذج المصادقة على الحساب
   invoiceFooterNote: string;
   uiLanguage?: 'ar' | 'ar_en';
   uiFont?: 'cairo' | 'ibm' | 'tajawal';
@@ -439,7 +443,7 @@ export interface StoreSettings {
   autoRoundTotals?: boolean;
   confirmBeforeInvoiceSave?: boolean;
 
-  // 3. الطباعة وتصدير الصور (26-35)
+  // 3. الطباعة وتصدير الصور وخيارات أونكس (26-35)
   defaultPrintSize?: '80mm' | '58mm' | 'A4';
   autoSaveInvoicePng?: boolean;
   printBarcodeOnInvoice?: boolean;
@@ -452,6 +456,24 @@ export interface StoreSettings {
   showQrOnInvoice?: boolean;
   autoPrintSecondCopy?: boolean;
   alwaysPreviewBeforePrint?: boolean;
+
+  // إعدادات خيارات الطباعة المعتمدة (Onyx Print Options)
+  printShowPersonalData?: boolean; // إظهار البيانات (طباعة البيانات الشخصية)
+  printElectronicInvoice?: boolean; // طباعة الفاتورة الإلكترونية
+  printHeaderLinesCount?: number; // عدد الأسطر أعلى الصفحة (1، 2، 3...)
+  printSortAscending?: boolean; // طباعة البيانات تصاعدياً (من التاريخ الأقدم للأحدث)
+  printShowDate?: boolean; // إظهار التاريخ (إظهار التاريخ أسفل الطباعة)
+  printAllCurrencies?: boolean; // طباعة الحساب بجميع العملات
+  printDebitLabel?: string; // تسمية مدين
+  printCreditLabel?: string; // تسمية دائن
+  printStatementFooterNote?: string; // ملاحظة أسفل الكشف
+  printInvoiceFooterNote?: string; // ملاحظة أسفل الفاتورة
+  printShowBalanceBelowVoucher?: boolean; // إظهار رصيد الحساب أسفل السند
+  printNumberToWords?: boolean; // تفقيط الأرقام
+  printHideDocColumnInStatement?: boolean; // إخفاء عمود المستند في الكشف
+  printTotalOperationsBelowAccount?: boolean; // إجمالي العمليات أسفل الحساب
+  printEachInvoiceOnPage?: boolean; // طباعة كل فاتورة في صفحة
+  printSignatureOnInvoices?: boolean; // طباعة التوقيع في الفواتير
 
   // 4. إدارة المخازن والأصناف (36-50)
   enableLowStockAlerts?: boolean;

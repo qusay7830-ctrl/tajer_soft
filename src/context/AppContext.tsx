@@ -296,6 +296,10 @@ export const defaultStoreSettings: StoreSettings = {
   address: '',
   vatNumber: '',
   crNumber: '',
+  signatureUrl: '',
+  englishName: '',
+  englishAddress: '',
+  accountVerificationTemplate: '',
   invoiceFooterNote: 'شكراً لتعاملكم معنا، نسعد دائماً بخدمتكم!',
   uiLanguage: 'ar',
   uiFont: 'cairo',
@@ -323,7 +327,7 @@ export const defaultStoreSettings: StoreSettings = {
   autoRoundTotals: false,
   confirmBeforeInvoiceSave: false,
 
-  // 3. الطباعة وتصدير الصور
+  // 3. الطباعة وتصدير الصور وخيارات أونكس
   defaultPrintSize: 'A4',
   autoSaveInvoicePng: false,
   printBarcodeOnInvoice: false,
@@ -336,6 +340,24 @@ export const defaultStoreSettings: StoreSettings = {
   showQrOnInvoice: true,
   autoPrintSecondCopy: false,
   alwaysPreviewBeforePrint: true,
+
+  // إعدادات خيارات الطباعة المعتمدة (Onyx Print Options)
+  printShowPersonalData: true,
+  printElectronicInvoice: false,
+  printHeaderLinesCount: 1,
+  printSortAscending: true,
+  printShowDate: true,
+  printAllCurrencies: true,
+  printDebitLabel: 'مدين',
+  printCreditLabel: 'دائن',
+  printStatementFooterNote: '',
+  printInvoiceFooterNote: '',
+  printShowBalanceBelowVoucher: true,
+  printNumberToWords: true,
+  printHideDocColumnInStatement: true,
+  printTotalOperationsBelowAccount: true,
+  printEachInvoiceOnPage: true,
+  printSignatureOnInvoices: false,
 
   // 4. إدارة المخازن والأصناف
   enableLowStockAlerts: true,
@@ -2041,13 +2063,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Store Settings & Branding
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_store_settings`);
-    if (!saved) return defaultStoreSettings;
     try {
-      return { ...defaultStoreSettings, ...JSON.parse(saved) };
-    } catch {
-      return defaultStoreSettings;
+      const saved = localStorage.getItem(`${STORAGE_KEY}_store_settings`);
+      if (saved) {
+        return { ...defaultStoreSettings, ...JSON.parse(saved) };
+      }
+      const backup = localStorage.getItem('tajer_store_settings_master_backup');
+      if (backup) {
+        return { ...defaultStoreSettings, ...JSON.parse(backup) };
+      }
+    } catch (e) {
+      console.warn('Failed reading store settings', e);
     }
+    return defaultStoreSettings;
   });
 
   // Multi-Company Profiles & Isolation
@@ -3692,9 +3720,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateStoreSettings = (updates: Partial<StoreSettings>) => {
+    try {
+      const nextImmediate = { ...storeSettings, ...updates };
+      localStorage.setItem(`${STORAGE_KEY}_store_settings`, JSON.stringify(nextImmediate));
+      localStorage.setItem('tajer_store_settings_master_backup', JSON.stringify(nextImmediate));
+    } catch (err) {
+      console.warn('Store settings synchronous save warning:', err);
+    }
     setStoreSettings((prev) => {
       const next = { ...prev, ...updates };
-      localStorage.setItem(`${STORAGE_KEY}_store_settings`, JSON.stringify(next));
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_store_settings`, JSON.stringify(next));
+        localStorage.setItem('tajer_store_settings_master_backup', JSON.stringify(next));
+      } catch (err) {
+        console.warn('Store settings local save warning:', err);
+      }
       if (isCloudAuthTrusted(firebaseUser) && firebaseUser) {
         syncMerchantProfileToCloud(firebaseUser.uid, next).catch(() => {});
       }
