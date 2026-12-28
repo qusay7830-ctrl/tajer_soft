@@ -38,6 +38,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { compressImageFile } from '../../utils/mediaPermissions';
 import { AiAssistantSettingsPanel } from './AiAssistantSettingsPanel';
+import { OtherOptionsScreen } from './OtherOptionsScreen';
 import { SupportTeamPanel } from './SupportTeamPanel';
 import { SystemGuidePanel } from './SystemGuidePanel';
 
@@ -1226,126 +1227,7 @@ export const NotificationsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
   );
 };
 
-// 12. خيارات أخرى (Other Options & General Settings)
-export const OtherOptionsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
-  const {
-    isDark,
-    toggleTheme,
-    storeSettings,
-    updateStoreSettings,
-    setIsAiAssistantOpen,
-    setActiveTab,
-  } = useApp();
-
-  return (
-    <div className="space-y-4 max-w-2xl mx-auto text-right">
-      {/* الوضع الليلي/النهاري */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-            {isDark ? <Sun className="w-5 h-5 text-amber-500" /> : <Moon className="w-5 h-5 text-[#00796B]" />}
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-              مظهر التطبيق ({isDark ? 'الوضع الليلي مفعّل' : 'الوضع النهاري مفعّل'})
-            </h4>
-            <p className="text-xs text-slate-400 mt-0.5">تبديل فوري بين المظهر الفاتح والداكن لراحة العين</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
-        >
-          {isDark ? 'تبديل للنهاري' : 'تبديل لليلي'}
-        </button>
-      </div>
-
-      {/* بطاقة مميزة: الذكاء الاصطناعي ومساعد للتطبيق */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white shadow-md space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-yellow-300 animate-pulse" />
-            </div>
-            <div>
-              <h4 className="text-sm font-black">الذكاء الاصطناعي ومساعد للتطبيق</h4>
-              <p className="text-[11px] text-purple-100">صناعة الصور والفيديوهات، وتحليل الفواتير والمحادثة</p>
-            </div>
-          </div>
-          <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">نشط ✨</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIsAiAssistantOpen(true)}
-          className="w-full py-2.5 rounded-xl bg-white text-purple-900 font-bold text-xs shadow-xs hover:bg-purple-50 transition-colors cursor-pointer"
-        >
-          فتح مساعد تاجر سوفت الذكي الآن
-        </button>
-      </div>
-
-      {/* العملة الافتراضية */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
-        <h4 className="text-sm font-bold text-slate-900 dark:text-white">العملة الافتراضية للأسعار والفواتير</h4>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { code: 'YER', label: 'ريال يمني (YER)' },
-            { code: 'SAR', label: 'ريال سعودي (SAR)' },
-            { code: 'USD', label: 'دولار أمريكي (USD)' },
-          ].map((c) => (
-            <button
-              key={c.code}
-              type="button"
-              onClick={() => {
-                updateStoreSettings({ defaultCurrency: c.code as any });
-                onNotify(`تم تعيين العملة الافتراضية: ${c.label}`);
-              }}
-              className={`p-2.5 rounded-xl border text-center text-xs font-bold transition-all cursor-pointer ${
-                (storeSettings.defaultCurrency || 'YER') === c.code
-                  ? 'border-[#00796B] bg-[#00796B]/10 text-[#00796B]'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* تعليمات النظام والدعم الفني */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs divide-y divide-slate-100 dark:divide-slate-800">
-        <div className="py-3 flex items-center justify-between first:pt-0">
-          <div className="flex items-center gap-2.5">
-            <BookOpen className="w-4 h-4 text-[#00796B]" />
-            <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-              دليل الاستخدام والتعليمات
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings_guide' as any)}
-            className="px-3 py-1 rounded-lg text-xs font-bold text-[#00796B] hover:bg-[#00796B]/10"
-          >
-            فتح الدليل
-          </button>
-        </div>
-
-        <div className="py-3 flex items-center justify-between last:pb-0">
-          <div className="flex items-center gap-2.5">
-            <Headphones className="w-4 h-4 text-[#00796B]" />
-            <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-              الدعم الفني المباشر
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings_support' as any)}
-            className="px-3 py-1 rounded-lg text-xs font-bold text-[#00796B] hover:bg-[#00796B]/10"
-          >
-            تواصل معنا
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+// 12. خيارات أخرى (Other Options - مطابق للصور المعتمدة بـ 11 خياراً والأيقونات الدائرية الزرقاء والمفاتيح الوردية)
+export const OtherOptionsPanel: React.FC<SubPanelProps> = ({ onNotify, onBack }) => {
+  return <OtherOptionsScreen onNotify={onNotify} onBack={onBack} />;
 };

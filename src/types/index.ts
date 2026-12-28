@@ -572,6 +572,18 @@ export interface StoreSettings {
   aiAssistantSubscriptionTier?: 'active_trial' | 'unlimited' | 'locked'; // 9. حالة الاشتراك والرصيد
   aiAssistantLockScreenAccess?: boolean; // 10. استخدام المساعد على شاشة القفل
   aiAssistantAccountingMode?: 'detailed_steps' | 'quick_summary'; // 11. وضع الرد المحاسبي
+
+  // 10. شاشة خيارات أخرى المعتمدة (Other Options Screen - 11 عناصر بالترتيب)
+  allowEditVoucherDate?: boolean; // تعديل تاريخ العملية في القيود
+  defaultCashDrawerId?: string; // حساب الصندوق الإفتراضي
+  useWhatsAppBusiness?: boolean; // استخدام واتساب للأعمال
+  barcodeScannerType?: 'camera' | 'external'; // نوع الباركود (الكاميرا / قارئ خارجي)
+  autoFillSalePriceOnSelect?: boolean; // إضافة سعر الصنف تلقائياً في الفاتورة
+  autoSetDefaultQtyOne?: boolean; // إضافة الكمية (1) تلقائياً في الفاتورة
+  autoUpdateSalePriceOnInvoice?: boolean; // تحديث أسعار البيع عند إدخال الفاتورة
+  hideTaxInPurchases?: boolean; // إخفاء الضريبة من المشتريات
+  hideTaxInSales?: boolean; // إخفاء الضريبة من المبيعات
+  showTimeInAccountStatement?: boolean; // إظهار الوقت في شاشة الحساب
 }
 
 export interface AiChatAction {

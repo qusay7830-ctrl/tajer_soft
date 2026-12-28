@@ -1863,9 +1863,10 @@ export const VoucherScreen: React.FC<VoucherScreenProps> = ({
                   <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-2.5 pointer-events-none" />
                   <input
                     type="date"
-                    disabled={isLockedRecord}
+                    disabled={isLockedRecord || storeSettings.allowEditVoucherDate === false}
                     value={voucherDate}
                     onChange={(e) => setVoucherDate(e.target.value)}
+                    title={storeSettings.allowEditVoucherDate === false ? 'تعديل تاريخ العملية مقفل من الإعدادات (خيارات أخرى)' : undefined}
                     className="w-full min-h-[36px] pr-7 pl-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold tabular-nums disabled:opacity-60"
                   />
                 </div>

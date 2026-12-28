@@ -26,7 +26,7 @@ export const DailyEntriesModal: React.FC<DailyEntriesModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { accounts, journalEntries, addJournalEntry } = useApp();
+  const { accounts, journalEntries, addJournalEntry, storeSettings } = useApp();
 
   // 1. خيارات العملة: أزرار اختيار (Radio Buttons) للعملات: يمني، دولار، سعودي
   const [currency, setCurrency] = useState<'يمني' | 'دولار' | 'سعودي'>('يمني');
@@ -399,9 +399,11 @@ export const DailyEntriesModal: React.FC<DailyEntriesModalProps> = ({
                 <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
                 <input
                   type="date"
+                  disabled={storeSettings.allowEditVoucherDate === false}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full text-xs pr-8 pl-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                  title={storeSettings.allowEditVoucherDate === false ? 'تعديل تاريخ القيد مقفل من الإعدادات (خيارات أخرى)' : undefined}
+                  className="w-full text-xs pr-8 pl-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:white font-mono tabular-nums focus:outline-hidden focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
                   required
                 />
               </div>

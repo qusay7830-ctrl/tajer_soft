@@ -463,6 +463,18 @@ export const defaultStoreSettings: StoreSettings = {
   aiAssistantSubscriptionTier: 'active_trial',
   aiAssistantLockScreenAccess: false,
   aiAssistantAccountingMode: 'detailed_steps',
+
+  // 10. شاشة خيارات أخرى المعتمدة (Other Options Defaults - 11 عناصر بالترتيب)
+  allowEditVoucherDate: true,
+  defaultCashDrawerId: '',
+  useWhatsAppBusiness: false,
+  barcodeScannerType: 'camera',
+  autoFillSalePriceOnSelect: true,
+  autoSetDefaultQtyOne: false,
+  autoUpdateSalePriceOnInvoice: true,
+  hideTaxInPurchases: true,
+  hideTaxInSales: true,
+  showTimeInAccountStatement: true,
 };
 
 interface AppContextType {
