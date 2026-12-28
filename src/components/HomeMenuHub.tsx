@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OnyxMainPortal } from './OnyxMainPortal';
+import { AccordionMenus } from './AccordionMenus';
 
 export const HomeMenuHub: React.FC = () => {
   const {
@@ -370,6 +371,9 @@ export const HomeMenuHub: React.FC = () => {
     <div className="max-w-full mx-auto space-y-5 animate-in fade-in duration-200">
       {/* بوابة الدخول والواجهة الرئيسية بنمط الأونكس (TAJER SOFT) */}
       <OnyxMainPortal />
+
+      {/* قسم القوائم المنسدلة: «عمليات المخزن» و«أصناف» وباقي الأقسام بنمط تاجر سوفت المعتمد */}
+      <AccordionMenus />
 
       {/* بطاقة البداية النظيفة (Clean Slate) */}
       {isCleanSlate && storeSettings.showWelcomeBanner !== false && (
