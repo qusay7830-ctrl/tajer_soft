@@ -69,13 +69,13 @@ export const OtherOptionsScreen: React.FC<OtherOptionsScreenProps> = ({
         e.stopPropagation();
         onChange(!checked);
       }}
-      className={`relative w-12 h-6 flex items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer select-none shrink-0 ${
+      className={`relative w-12 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer select-none shrink-0 ${
         checked ? 'bg-[#E91E63]' : 'bg-slate-300 dark:bg-slate-700'
       }`}
     >
       <span
-        className={`bg-white w-5 h-5 rounded-full shadow-md transform transition-transform duration-200 block ${
-          checked ? '-translate-x-6' : 'translate-x-0'
+        className={`bg-white w-5 h-5 rounded-full shadow-md transition-all duration-200 block absolute top-0.5 ${
+          checked ? 'left-0.5' : 'right-0.5'
         }`}
       />
     </button>
@@ -129,7 +129,6 @@ export const OtherOptionsScreen: React.FC<OtherOptionsScreenProps> = ({
             </div>
           </div>
         </div>
-        <ChevronLeft className="w-5 h-5 text-slate-400 shrink-0" />
       </div>
 
       {/* 3. استخدام واتساب للأعمال */}
@@ -203,7 +202,6 @@ export const OtherOptionsScreen: React.FC<OtherOptionsScreenProps> = ({
             </div>
           </div>
         </div>
-        <ChevronLeft className="w-5 h-5 text-slate-400 shrink-0" />
       </div>
 
       {/* 6. إضافة سعر الصنف تلقائياً في الفاتورة */}

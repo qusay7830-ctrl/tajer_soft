@@ -26,7 +26,7 @@ export const AccountMovementModal: React.FC<AccountMovementModalProps> = ({
   onClose,
   initialAccountName = 'الصندوق النقدي الرئيسي',
 }) => {
-  const { cashDrawers, vouchers, invoices, convertToBaseYER } = useApp();
+  const { cashDrawers, vouchers, invoices, convertToBaseYER, storeSettings } = useApp();
 
   const [selectedBoxId, setSelectedBoxId] = useState<string>(cashDrawers[0]?.id || 'all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
@@ -46,6 +46,7 @@ export const AccountMovementModal: React.FC<AccountMovementModalProps> = ({
     const items: Array<{
       id: string;
       date: string;
+      time?: string;
       type: string;
       refNo: string;
       inAmount: number;
@@ -61,6 +62,7 @@ export const AccountMovementModal: React.FC<AccountMovementModalProps> = ({
       items.push({
         id: `v-${v.id}`,
         date: v.date,
+        time: (v as any).time || (v.createdAt ? v.createdAt.slice(11, 16) : '12:00'),
         type: v.type === 'receipt' ? `سند قبض (${v.partyName})` : `سند صرف (${v.partyName})`,
         refNo: v.voucherNumber,
         inAmount: v.type === 'receipt' ? amtYER : 0,
@@ -81,6 +83,7 @@ export const AccountMovementModal: React.FC<AccountMovementModalProps> = ({
       items.push({
         id: `inv-${inv.id}`,
         date: inv.date,
+        time: (inv as any).time || (inv.createdAt ? inv.createdAt.slice(11, 16) : '12:00'),
         type: `${isSale ? (inv.isReturn ? 'مرتجع مبيعات نقدي' : 'تحصيل فاتورة بيع') : (inv.isReturn ? 'مرتجع مشتريات نقدي' : 'سداد فاتورة شراء')} (${inv.partyName})`,
         refNo: inv.invoiceNumber,
         inAmount: isIn ? paidYER : 0,
@@ -307,7 +310,12 @@ export const AccountMovementModal: React.FC<AccountMovementModalProps> = ({
                         className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
                       >
                         <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                          {row.date}
+                          <span>{row.date}</span>
+                          {storeSettings.showTimeInAccountStatement !== false && (
+                            <span className="text-[10px] text-slate-400 block sm:inline sm:mr-1 font-normal">
+                              {row.time || '12:00'}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">
                           {row.type}

@@ -2724,6 +2724,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const getBranchDefaultDrawerId = useCallback(
     (branchId?: string): string => {
+      if (storeSettings.defaultCashDrawerId && cashDrawers.some((d) => d.id === storeSettings.defaultCashDrawerId)) {
+        return storeSettings.defaultCashDrawerId;
+      }
       const targetBranch =
         (branchId ? branches.find((b) => b.id === branchId) : undefined) || activeBranch;
       if (targetBranch?.defaultCashDrawerId && cashDrawers.some((d) => d.id === targetBranch.defaultCashDrawerId)) {
@@ -2733,7 +2736,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (linked) return linked.id;
       return cashDrawers.find((d) => d.id === 'drw-main')?.id || cashDrawers[0]?.id || 'drw-main';
     },
-    [branches, activeBranch, cashDrawers]
+    [branches, activeBranch, cashDrawers, storeSettings.defaultCashDrawerId]
   );
 
   const upsertLinkedGoogleAccount = useCallback(

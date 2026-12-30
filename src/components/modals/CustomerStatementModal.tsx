@@ -743,8 +743,15 @@ export const CustomerStatementModal: React.FC = () => {
                     const dr = currencyFilter === 'ALL_YER' ? row.debitYER : row.debitOrig;
                     const cr = currencyFilter === 'ALL_YER' ? row.creditYER : row.creditOrig;
                     return (
-                      <tr key={row.id} className="hover:bg-slate-50">
-                        <td className="p-2.5 font-mono tabular-nums text-slate-700">{row.date}</td>
+                      <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50/70">
+                        <td className="p-2.5 font-mono tabular-nums text-slate-700">
+                          <span>{row.date}</span>
+                          {storeSettings.showTimeInAccountStatement !== false && (
+                            <span className="text-[10px] text-slate-400 block sm:inline sm:mr-1.5 font-normal">
+                              {(row as any).time || '12:00'}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-2.5 font-mono font-bold text-slate-900">{row.refNumber}</td>
                         <td className="p-2.5">
                           <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold text-[10px]">

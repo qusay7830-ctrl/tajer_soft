@@ -237,7 +237,25 @@ export function buildPrintableHtmlDocument(payload: PdfSharePayload): string {
 </html>`;
 }
 
-export function buildWhatsappShareHref(payload: PdfSharePayload, phone?: string): string {
+export function buildWhatsappShareHref(
+  payload: PdfSharePayload,
+  phone?: string,
+  preferBusiness?: boolean
+): string {
+  let isBusiness = preferBusiness;
+  if (isBusiness === undefined && typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const activeId = localStorage.getItem('tajer_soft_active_account_id') || 'default';
+      const stored = localStorage.getItem(`tajer_soft_store_settings_${activeId}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.useWhatsAppBusiness) isBusiness = true;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const triLines = payload.triCurrencyTotals
     ? [
         `• باليمني: *${payload.triCurrencyTotals.yer.toLocaleString('en-US', { maximumFractionDigits: 2 })} ر.ي*`,
@@ -267,6 +285,11 @@ export function buildWhatsappShareHref(payload: PdfSharePayload, phone?: string)
 
   const cleanPhone = (phone || '').replace(/\D/g, '');
   const encoded = encodeURIComponent(lines.join('\n'));
+
+  if (isBusiness && typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)) {
+    return `intent://send?${cleanPhone ? `phone=${cleanPhone}&` : ''}text=${encoded}#Intent;package=com.whatsapp.w4b;scheme=whatsapp;end`;
+  }
+
   return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 

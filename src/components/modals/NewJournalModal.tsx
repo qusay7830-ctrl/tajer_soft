@@ -13,6 +13,7 @@ export const NewJournalModal: React.FC = () => {
     addJournalEntry,
     getCurrencyRateInYER,
     formatCurrency,
+    storeSettings,
   } = useApp();
 
   const selectableAccounts = useMemo(() => {
@@ -235,7 +236,9 @@ export const NewJournalModal: React.FC = () => {
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none tabular-nums"
+                disabled={storeSettings.allowEditVoucherDate === false}
+                title={storeSettings.allowEditVoucherDate === false ? 'تعديل تاريخ القيد مقفل من الإعدادات (خيارات أخرى)' : undefined}
+                className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none tabular-nums disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
               />
             </div>
 

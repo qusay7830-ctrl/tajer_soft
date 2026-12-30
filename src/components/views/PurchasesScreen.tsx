@@ -403,7 +403,7 @@ export const PurchasesScreen: React.FC<PurchasesScreenProps> = ({
   const totalCombinedDiscount = totalLineDiscounts + (Number(discountAmount) || 0);
   const taxableBase = Math.max(0, subtotal - (Number(discountAmount) || 0));
   const vatAmount =
-    storeSettings.enableVatTax && !isFreeSamples
+    storeSettings.enableVatTax && !isFreeSamples && !storeSettings.hideTaxInPurchases
       ? Math.round(taxableBase * ((storeSettings.vatRatePercent ?? 15) / 100) * 100) / 100
       : 0;
   const rawNetAmount = isFreeSamples ? 0 : Math.max(0, taxableBase + vatAmount + otherFees);

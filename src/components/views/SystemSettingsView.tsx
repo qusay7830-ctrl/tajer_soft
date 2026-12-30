@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ArrowRight,
+  ArrowLeft,
   Contact,
   Printer,
   Lock,
@@ -230,7 +230,7 @@ export const SystemSettingsView: React.FC = () => {
               title={activeItemId ? 'رجوع لقائمة الإعدادات' : 'رجوع للشاشة الرئيسية'}
               aria-label="رجوع"
             >
-              <ArrowRight className="w-5 h-5" />
+              <ArrowLeft className="w-5 h-5" />
             </button>
 
             <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">

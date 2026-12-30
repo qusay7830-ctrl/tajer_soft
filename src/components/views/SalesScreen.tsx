@@ -78,6 +78,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
 }) => {
   const {
     products,
+    updateProduct,
     accounts,
     warehouses,
     currencies,
@@ -596,7 +597,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
   const effectiveInvoiceDiscount = baseInvoiceDiscount + couponDiscountAmount;
   const totalCombinedDiscount = totalLineDiscounts + effectiveInvoiceDiscount;
   const taxableBase = Math.max(0, subtotal - effectiveInvoiceDiscount);
-  const vatAmount = storeSettings.enableVatTax
+  const vatAmount = storeSettings.enableVatTax && !storeSettings.hideTaxInSales
     ? Math.round(taxableBase * ((storeSettings.vatRatePercent ?? 15) / 100) * 100) / 100
     : 0;
   const salesRepCommissionAmount =
@@ -964,13 +965,15 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
     const baseUnitOpt = targetProduct.units?.[0];
     const initUnit = baseUnitOpt?.name || targetProduct.unit || 'حبة';
     const initFactor = baseUnitOpt?.conversionFactor || 1;
-    const initPrice = computeTierUnitPrice(
+    const shouldAutoFillPrice = storeSettings.autoFillSalePriceOnSelect !== false;
+    const computedPrice = computeTierUnitPrice(
       targetProduct,
       initFactor,
       baseUnitOpt?.price,
       exchangeRate,
       baseUnitOpt?.wholesalePrice
     );
+    const initPrice = shouldAutoFillPrice ? computedPrice : 0;
 
     setDraftProduct(targetProduct);
     setDraftUnit(initUnit);
@@ -1569,6 +1572,18 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
     }
     if (activeReservationId && targetPostingStatus !== 'draft') {
       cancelStockReservation(activeReservationId);
+    }
+
+    if (storeSettings.autoUpdateSalePriceOnInvoice !== false && !isReturn && targetPostingStatus !== 'draft') {
+      lines.forEach((l) => {
+        const prod = products.find((p) => p.id === l.productId);
+        if (prod && l.unitPrice > 0 && prod.salePrice !== l.unitPrice) {
+          updateProduct({
+            ...prod,
+            salePrice: l.unitPrice,
+          });
+        }
+      });
     }
 
     if (!isReturn && storeSettings.alertSoundTone !== 'silent') {

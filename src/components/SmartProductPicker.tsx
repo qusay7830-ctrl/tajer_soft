@@ -37,7 +37,7 @@ export const SmartProductPicker: React.FC<SmartProductPickerProps> = ({
   onOpenScanner,
   onOpenOnyxLookup,
 }) => {
-  const { products, openModal } = useApp();
+  const { products, openModal, storeSettings } = useApp();
 
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
@@ -200,21 +200,23 @@ export const SmartProductPicker: React.FC<SmartProductPickerProps> = ({
           <span>قائمة الأصناف ({products.length})</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenScanner}
-          className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
-          title="قراءة الباركود عبر الكاميرا"
-        >
-          <ScanLine
-            className={`w-4 h-4 ${
-              mode === 'sale'
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-blue-600 dark:text-blue-400'
-            }`}
-          />
-          <span className="hidden sm:inline">باركود</span>
-        </button>
+        {storeSettings.enableBarcodeScanning && (
+          <button
+            type="button"
+            onClick={onOpenScanner}
+            className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
+            title="قراءة الباركود"
+          >
+            <ScanLine
+              className={`w-4 h-4 ${
+                mode === 'sale'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-blue-600 dark:text-blue-400'
+              }`}
+            />
+            <span className="hidden sm:inline">باركود</span>
+          </button>
+        )}
 
         <button
           type="button"
