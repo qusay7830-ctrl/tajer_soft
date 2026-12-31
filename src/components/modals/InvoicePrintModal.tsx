@@ -15,6 +15,7 @@ import {
   ImageDown,
   CheckCircle2,
   Loader2,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { tafqeet, formatDateWithDay } from '../../utils/tafqeet';
@@ -33,7 +34,7 @@ import {
 import { OfficialTaxInvoiceSheet, OfficialQrSvg, ReadingModeButton } from '../OfficialTaxDocument';
 
 export const InvoicePrintModal: React.FC = () => {
-  const { modalState, closeModal, openModal, accounts, products, storeSettings } = useApp();
+  const { modalState, closeModal, openModal, accounts, products, storeSettings, openReturnsForInvoice } = useApp();
   const [printFormat, setPrintFormat] = useState<'traditional' | 'tax_official' | 'thermal'>(() =>
     storeSettings.defaultPrintSize === '80mm' || storeSettings.defaultPrintSize === '58mm'
       ? 'thermal'
@@ -515,6 +516,22 @@ ${partyRoleLabel}: ${invoice.partyName}
                   <Smartphone className="w-4 h-4" />
                 </button>
               </>
+            )}
+
+            {invoice.type === 'sale' && !invoice.isReturn && invoice.returnStatus !== 'full' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModalReadingMode(false);
+                  closeModal('invoicePreview');
+                  openReturnsForInvoice(invoice.id);
+                }}
+                className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900 rounded-lg transition-colors cursor-pointer"
+                title="إنشاء مرتجع لهذه الفاتورة في قسم المرتجعات"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>عمل مرتجع</span>
+              </button>
             )}
 
             <button

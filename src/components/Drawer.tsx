@@ -27,6 +27,7 @@ export const Drawer: React.FC = () => {
     openModal,
     resetToDefaults,
     storeSettings,
+    securitySettings,
     currentRolePermissions,
     lockApp,
     quickBackupToPhone,
@@ -141,7 +142,7 @@ export const Drawer: React.FC = () => {
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 text-right cursor-pointer"
               >
                 <Lock className="w-4 h-4 text-rose-600" />
-                <span>قفل التطبيق برمز PIN ({currentRolePermissions.name})</span>
+                <span>تسجيل الخروج / قفل النظام ({securitySettings.activeUserName || currentRolePermissions.name})</span>
               </button>
 
               <button

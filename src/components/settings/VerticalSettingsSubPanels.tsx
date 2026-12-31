@@ -39,6 +39,7 @@ import { useApp } from '../../context/AppContext';
 import { compressImageFile } from '../../utils/mediaPermissions';
 import { AiAssistantSettingsPanel } from './AiAssistantSettingsPanel';
 import { OtherOptionsScreen } from './OtherOptionsScreen';
+import { SecurityOptionsScreen } from './SecurityOptionsScreen';
 import { SupportTeamPanel } from './SupportTeamPanel';
 import { SystemGuidePanel } from './SystemGuidePanel';
 
@@ -384,154 +385,9 @@ export const PrintOptionsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
   );
 };
 
-// 3. خيارات الأمان (Security Options)
-export const SecurityOptionsPanel: React.FC<SubPanelProps> = ({ onNotify }) => {
-  const { storeSettings, updateStoreSettings, securitySettings, updateSecuritySettings, lockApp } = useApp();
-  const [newPin, setNewPin] = useState('');
-
-  return (
-    <div className="space-y-4 max-w-2xl mx-auto text-right">
-      {/* قفل الشاشة برمز PIN */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">قفل الإعدادات برمز الأمان (PIN)</h4>
-            <p className="text-xs text-slate-400 mt-0.5">طلب رمز PIN السري عند فتح شاشة الإعدادات</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={Boolean(storeSettings.settingsPinLockEnabled)}
-            onChange={(e) => {
-              updateStoreSettings({ settingsPinLockEnabled: e.target.checked });
-              onNotify(e.target.checked ? 'تم تفعيل قفل الإعدادات برمز PIN' : 'تم إلغاء قفل الإعدادات');
-            }}
-            className="w-5 h-5 accent-[#00796B] rounded cursor-pointer"
-          />
-        </div>
-
-        {storeSettings.settingsPinLockEnabled && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              تعيين رمز أمان جديد (4 إلى 6 أرقام)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                placeholder="••••"
-                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-mono text-base tracking-widest text-slate-900 dark:text-white"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (newPin.length < 4) {
-                    onNotify('يجب أن يتكون رمز PIN من 4 أرقام على الأقل');
-                    return;
-                  }
-                  updateSecuritySettings({
-                    pinEnabled: true,
-                    pins: {
-                      ...securitySettings.pins,
-                      admin: newPin,
-                    },
-                  });
-                  updateStoreSettings({ settingsPinLockEnabled: true });
-                  setNewPin('');
-                  onNotify('تم حفظ رمز الأمان الجديد بنجاح ✓');
-                }}
-                className="px-4 py-2 rounded-xl bg-[#00796B] hover:bg-[#00695c] text-white font-bold text-xs cursor-pointer shadow-xs"
-              >
-                حفظ الرمز
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* مهلة القفل التلقائي */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
-        <h4 className="text-sm font-bold text-slate-900 dark:text-white">مهلة القفل التلقائي عند الخمول</h4>
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            { val: 2, label: 'دقيقتان' },
-            { val: 5, label: '5 دقائق' },
-            { val: 15, label: '15 دقيقة' },
-            { val: 0, label: 'معطل' },
-          ].map((item) => (
-            <button
-              key={item.val}
-              type="button"
-              onClick={() => {
-                updateStoreSettings({ idleAutoLockMinutes: item.val });
-                onNotify(`تم تعيين مهلة القفل: ${item.label}`);
-              }}
-              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer text-xs font-bold ${
-                (storeSettings.idleAutoLockMinutes || 0) === item.val
-                  ? 'border-[#00796B] bg-[#00796B]/10 text-[#00796B] dark:text-teal-400'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* خيارات حماية إضافية */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs divide-y divide-slate-100 dark:divide-slate-800">
-        <div className="py-3 flex items-center justify-between gap-3 first:pt-0">
-          <div>
-            <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-              تنبيه فوري عند محاولات PIN الخاطئة
-            </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">تسجيل تنبيه أمني عند إدخال رمز خاطئ 3 مرات</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={Boolean(storeSettings.alertOnFailedPin)}
-            onChange={(e) => {
-              updateStoreSettings({ alertOnFailedPin: e.target.checked });
-              onNotify('تم تحديث التنبيه الأمني');
-            }}
-            className="w-5 h-5 accent-[#00796B] rounded cursor-pointer"
-          />
-        </div>
-
-        <div className="py-3 flex items-center justify-between gap-3 last:pb-0">
-          <div>
-            <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-              حماية الشاشة ومنع لقطات الشاشة
-            </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">منع حفظ صور الشاشات المحاسبية الحساسة</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={Boolean(storeSettings.preventScreenshotsMode)}
-            onChange={(e) => {
-              updateStoreSettings({ preventScreenshotsMode: e.target.checked });
-              onNotify('تم تحديث وضع حماية الشاشة');
-            }}
-            className="w-5 h-5 accent-[#00796B] rounded cursor-pointer"
-          />
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => {
-          lockApp();
-          onNotify('تم قفل النظام فوراً');
-        }}
-        className="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all active:scale-98"
-      >
-        <Lock className="w-4 h-4" />
-        <span>قفل التطبيق الآن برمز الأمان</span>
-      </button>
-    </div>
-  );
+// 3. خيارات الأمان (Security Options - مطابقة للصورة المعتمدة مع إدارة مستخدمي الجهاز الواحد)
+export const SecurityOptionsPanel: React.FC<SubPanelProps> = ({ onNotify, onBack }) => {
+  return <SecurityOptionsScreen onNotify={onNotify} onBack={onBack} />;
 };
 
 // 4. التصنيفات (Categories Management)

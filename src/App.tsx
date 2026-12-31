@@ -19,6 +19,7 @@ import { HomeMenuHub } from './components/HomeMenuHub';
 import { CurrencyBar } from './components/CurrencyBar';
 import { FooterNav } from './components/FooterNav';
 import { WelcomeSplash } from './components/WelcomeSplash';
+import { LoginScreen } from './components/auth/LoginScreen';
 
 // Views
 import { InvoicesView } from './components/views/InvoicesView';
@@ -52,7 +53,6 @@ import { DatabaseManagementModal } from './components/modals/DatabaseManagementM
 import { AiAssistantModal } from './components/modals/AiAssistantModal';
 import { GeneralSettingsModal } from './components/modals/GeneralSettingsModal';
 import { BluetoothPrinterModal } from './components/modals/BluetoothPrinterModal';
-import { PinLockScreen } from './components/modals/PinLockScreen';
 import { GlobalSearchModal } from './components/modals/GlobalSearchModal';
 import { BarcodeLabelModal } from './components/modals/BarcodeLabelModal';
 import { CustomerStatementModal } from './components/modals/CustomerStatementModal';
@@ -71,6 +71,7 @@ import { SupplierQuotesScreen } from './components/views/SupplierQuotesScreen';
 import { SmartPurchaseReturnScreen } from './components/views/SmartPurchaseReturnScreen';
 import { OpeningBalancesView } from './components/views/OpeningBalancesView';
 import { CostCentersView } from './components/views/CostCentersView';
+import { ReturnsHubView } from './components/views/ReturnsHubView';
 
 const MainContent: React.FC = () => {
   const {
@@ -286,6 +287,13 @@ const MainContent: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => setActiveTab('returns')}
+                className="px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 flex items-center gap-1"
+              >
+                قسم المرتجعات
+              </button>
+              <button
+                type="button"
                 onClick={() => setSalesSubView('list')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer tabular-nums ${
                   salesSubView === 'list'
@@ -426,6 +434,12 @@ const MainContent: React.FC = () => {
               onClose={() => setPurchaseSubView('list')}
             />
           )}
+        </div>
+      )}
+
+      {activeTab === 'returns' && (
+        <div className="animate-in fade-in duration-200">
+          <ReturnsHubView onNavigateToSales={() => setActiveTab('sales')} />
         </div>
       )}
 
@@ -798,8 +812,8 @@ const AppShell: React.FC = () => {
       {/* Fast Branded Welcome Splash (Direct Local Entry) */}
       <WelcomeSplash />
 
-      {/* PIN & Biometric Security Lock Overlay */}
-      <PinLockScreen />
+      {/* Motakamel ERP Login Screen & External Security Keypad */}
+      <LoginScreen />
     </div>
   );
 };

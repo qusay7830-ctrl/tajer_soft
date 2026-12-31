@@ -44,6 +44,7 @@ export const SalesListScreen: React.FC<SalesListScreenProps> = ({ onOpenNewSale 
     accounts,
     openModal,
     setActiveTab,
+    openReturnsForInvoice,
     setSalesSubView,
     setEditingInvoice,
     deleteInvoice,
@@ -356,12 +357,12 @@ export const SalesListScreen: React.FC<SalesListScreenProps> = ({ onOpenNewSale 
 
             <button
               type="button"
-              onClick={() => setSalesSubView('return')}
-              className="p-2 sm:px-3 sm:py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer"
-              title="مرتجع مبيعات سريع"
+              onClick={() => setActiveTab('returns')}
+              className="p-2 sm:px-3 sm:py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+              title="الانتقال إلى قسم المرتجعات الذكي"
             >
               <RotateCcw className="w-4 h-4" />
-              <span className="hidden sm:inline">مرتجع سريع</span>
+              <span className="hidden sm:inline">قسم المرتجعات</span>
             </button>
 
             <button
@@ -811,9 +812,24 @@ export const SalesListScreen: React.FC<SalesListScreenProps> = ({ onOpenNewSale 
                             );
                           })()}
                           {inv.isReturn && (
-                            <span className="text-[10px] text-amber-700 bg-amber-100 dark:bg-amber-950 dark:text-amber-300 px-1.5 py-0.5 rounded font-bold">
+                            <span className="text-[10px] text-rose-700 bg-rose-100 dark:bg-rose-950 dark:text-rose-300 px-1.5 py-0.5 rounded font-bold">
                               مرتجع{inv.returnReason ? ` (${inv.returnReason})` : ''}
                             </span>
+                          )}
+                          {!inv.isReturn && (
+                            inv.returnStatus === 'full' ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                                مرتجع كلي
+                              </span>
+                            ) : inv.returnStatus === 'partial' ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                                مرتجع جزئي
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                مكتملة
+                              </span>
+                            )
                           )}
                           {inv.priceTier && inv.priceTier !== 'retail' && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
@@ -941,6 +957,17 @@ export const SalesListScreen: React.FC<SalesListScreenProps> = ({ onOpenNewSale 
                               title="اعتماد نهائي وقفل الفاتورة"
                             >
                               <ShieldCheck className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {!inv.isReturn && inv.returnStatus !== 'full' && (
+                            <button
+                              type="button"
+                              onClick={() => openReturnsForInvoice(inv.id)}
+                              className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                              title="إرجاع / عمل مرتجع لهذه الفاتورة في قسم المرتجعات"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span className="hidden sm:inline">عمل مرتجع</span>
                             </button>
                           )}
                           <button

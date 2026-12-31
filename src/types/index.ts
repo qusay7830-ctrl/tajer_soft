@@ -100,6 +100,7 @@ export interface InvoiceLineItem {
   unitFactor?: number; // معامل التحويل للوحدة (1 للوحدة الأساسية، 24 للكرتون)
   baseQuantity?: number; // الكمية الفعلية المخصومة من المخزن بالوحدة الأساسية
   quantity: number;
+  returnedQuantity?: number; // الكمية المرتجعة تراكمياً حتى الآن
   freeQuantity?: number; // الكمية المجانية (بونص / مجاني)
   unitPrice: number;
   discount?: number; // خصم على مستوى الصنف
@@ -115,6 +116,8 @@ export interface Invoice {
   saleType?: 'credit' | 'cash'; // 'credit' = بيع آجل, 'cash' = بيع نقدي
   purchaseType?: 'credit' | 'cash'; // 'credit' = شراء آجل, 'cash' = شراء نقدي
   isReturn?: boolean; // مرتجع
+  returnStatus?: 'none' | 'partial' | 'full'; // حالة الإرجاع للفاتورة الأصلية (مكتملة / مرتجع جزئي / مرتجع كلي)
+  returnedTotalAmount?: number; // إجمالي المبالغ المسترجعة من الفاتورة
   relatedInvoiceId?: string; // رقم الفاتورة الأصلية المرتبطة بالمرتجع
   relatedInvoiceNumber?: string;
   partyName: string; // Customer name for sale, Supplier name for purchase
@@ -584,6 +587,10 @@ export interface StoreSettings {
   hideTaxInPurchases?: boolean; // إخفاء الضريبة من المشتريات
   hideTaxInSales?: boolean; // إخفاء الضريبة من المبيعات
   showTimeInAccountStatement?: boolean; // إظهار الوقت في شاشة الحساب
+  requirePasswordOnLogin?: boolean; // تفعيل كلمة السر - طلب كلمة السر عند الدخول (الصورة 2)
+  loginLanguage?: 'ar' | 'en'; // لغة شاشة الدخول
+  rememberLoginCredentials?: boolean; // تذكر بياناتي
+  lastLoginUserNumber?: number; // رقم آخر مستخدم سجل الدخول
 }
 
 export interface AiChatAction {
@@ -806,6 +813,19 @@ export interface ProductBatchInfo {
 
 export type StaffRoleKey = 'admin' | 'cashier' | 'accountant' | 'warehouse_keeper';
 
+export interface DeviceUser {
+  id: string;
+  userNumber: number; // الرقم التسلسلي مثل 1, 2, 3
+  name: string;
+  username?: string;
+  role: StaffRoleKey;
+  passwordHash: string; // تجزئة مشفرة محلياً
+  requiresExternalSecurity?: boolean; // هل يتطلب شاشة الأمان الخارجية (اختصار الرقم 1)
+  isActive: boolean;
+  lastLoginAt?: string;
+  createdAt: string;
+}
+
 export interface SecuritySettings {
   pinEnabled: boolean;
   biometricEnabled: boolean;
@@ -815,6 +835,9 @@ export interface SecuritySettings {
   pins: Record<StaffRoleKey, string>;
   autoLockOnStart: boolean;
   adminOnlyUnlock?: boolean;
+  requirePasswordOnLogin?: boolean; // تفعيل كلمة السر - طلب كلمة السر عند الدخول (الصورة 2)
+  masterPasswordHash?: string; // كلمة السر المعتمدة محلياً
+  deviceUsers?: DeviceUser[]; // مستخدمو الجهاز الواحد
 }
 
 export interface CashDrawer {

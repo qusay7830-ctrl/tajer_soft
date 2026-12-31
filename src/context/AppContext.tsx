@@ -58,6 +58,7 @@ import {
   RecurringInvoiceContract,
   SupplierPriceEntry,
   SystemUserAccount,
+  DeviceUser,
   SystemUserWorkPermissions,
   DeviceSyncRole,
   NetworkDevicePermissions,
@@ -111,6 +112,7 @@ import {
   initialDailyClosures,
   initialRolePermissions,
   defaultSecuritySettings,
+  defaultDeviceUsers,
   initialAuditLogs,
   initialSupplierQuotes,
   demoWarehouses,
@@ -197,12 +199,14 @@ import {
   showSystemNotificationWithAppIcon,
   subscribeToCrossTabVoucherEvents,
 } from '../utils/voucherNotifications';
+import { hashPasswordSync, verifyPasswordSync } from '../utils/cryptoAuth';
 
 export type ActiveTab =
   | 'home'
   | 'sales'
   | 'purchases'
   | 'invoices'
+  | 'returns'
   | 'vouchers'
   | 'warehouse'
   | 'accounts'
@@ -252,6 +256,7 @@ export interface WorkspaceTabSubConfig {
   stockAdjustmentMode?: StockAdjustmentMode;
   costCenterTab?: 'tree' | 'pnl' | 'ledger';
   costCenterSelectedId?: string;
+  returnsInvoiceId?: string | null;
 }
 
 export interface WorkspaceTabEntry {
@@ -267,6 +272,7 @@ const DEFAULT_TAB_LABELS: Record<ActiveTab, string> = {
   sales: 'فواتير المبيعات',
   purchases: 'فواتير المشتريات',
   invoices: 'سجل الفواتير',
+  returns: 'المرتجعات',
   vouchers: 'السندات والحسابات',
   warehouse: 'المخازن والأصناف',
   accounts: 'العملاء والموردون',
@@ -506,6 +512,9 @@ interface AppContextType {
   // Navigation
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
+  returnsInitialInvoiceId: string | null;
+  setReturnsInitialInvoiceId: (id: string | null) => void;
+  openReturnsForInvoice: (invoiceId: string) => void;
   salesSubView: 'new' | 'return' | 'list';
   setSalesSubView: (view: 'new' | 'return' | 'list') => void;
   purchaseSubView: 'list' | 'new' | 'quotes' | 'return';
@@ -767,6 +776,12 @@ interface AppContextType {
   unlockWithBiometric: () => Promise<{ ok: boolean; message: string }>;
   switchActiveRole: (role: StaffRoleKey, pin?: string) => boolean;
   verifyAdminPin: (pin: string) => boolean;
+  deviceUsers: DeviceUser[];
+  addDeviceUser: (user: Omit<DeviceUser, 'id' | 'createdAt'>) => DeviceUser;
+  updateDeviceUser: (id: string, updates: Partial<DeviceUser>) => void;
+  deleteDeviceUser: (id: string) => boolean;
+  loginDeviceUser: (userNumberOrName: string | number, passwordInput: string) => { success: boolean; message: string; user?: DeviceUser };
+  logoutDeviceUser: () => void;
 
   // Relational Local DB & Snapshots
   fkReport: ForeignKeyIntegrityReport;
@@ -1457,9 +1472,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cashClosureInitialFocus, setCashClosureInitialFocus] = useState<'drawers' | 'closure' | null>(null);
   const [costCenterInitialTab, setCostCenterInitialTab] = useState<'tree' | 'pnl' | 'ledger' | null>(null);
   const [costCenterInitialSelectedId, setCostCenterInitialSelectedId] = useState<string | null>(null);
+  const [returnsInitialInvoiceId, setReturnsInitialInvoiceId] = useState<string | null>(null);
+
+  const openReturnsForInvoice = (invoiceId: string) => {
+    setReturnsInitialInvoiceId(invoiceId);
+    setActiveTabState('returns');
+    setOpenTabsHistory((prev) => (prev.includes('returns') ? prev : [...prev, 'returns']));
+  };
 
   const applySubConfig = (cfg?: WorkspaceTabSubConfig) => {
     if (!cfg) return;
+    if (cfg.returnsInvoiceId !== undefined) setReturnsInitialInvoiceId(cfg.returnsInvoiceId);
     if (cfg.salesSubView) setSalesSubView(cfg.salesSubView);
     if (cfg.purchaseSubView) setPurchaseSubView(cfg.purchaseSubView);
     if (cfg.warehouseSubTab) setWarehouseInitialSubTab(cfg.warehouseSubTab);
@@ -2063,6 +2086,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  const [deviceUsers, setDeviceUsers] = useState<DeviceUser[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_device_users`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      if (
+        securitySettings.deviceUsers &&
+        Array.isArray(securitySettings.deviceUsers) &&
+        securitySettings.deviceUsers.length > 0
+      ) {
+        return securitySettings.deviceUsers;
+      }
+    } catch (e) {
+      console.warn('Failed reading device users', e);
+    }
+    return defaultDeviceUsers;
+  });
+
   const [isAppLocked, setIsAppLocked] = useState<boolean>(() => {
     if (
       typeof window !== 'undefined' &&
@@ -2070,7 +2113,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) {
       return true;
     }
-    return Boolean(securitySettings.pinEnabled && securitySettings.autoLockOnStart);
+    try {
+      const savedStore = localStorage.getItem(`${STORAGE_KEY}_store_settings`);
+      if (savedStore) {
+        const parsed = JSON.parse(savedStore);
+        if (parsed.requirePasswordOnLogin) return true;
+      }
+    } catch {
+      // ignore
+    }
+    return Boolean(
+      (securitySettings.pinEnabled && securitySettings.autoLockOnStart) ||
+      securitySettings.requirePasswordOnLogin
+    );
   });
 
   // Store Settings & Branding
@@ -4009,6 +4064,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem(`${STORAGE_KEY}_audit_logs`, JSON.stringify(auditLogs));
       localStorage.setItem(`${STORAGE_KEY}_role_permissions`, JSON.stringify(rolePermissions));
       localStorage.setItem(`${STORAGE_KEY}_system_users`, JSON.stringify(systemUsers));
+      localStorage.setItem(`${STORAGE_KEY}_device_users`, JSON.stringify(deviceUsers));
       localStorage.setItem(`${STORAGE_KEY}_security_settings`, JSON.stringify(securitySettings));
       localStorage.setItem(`${STORAGE_KEY}_archived_products`, JSON.stringify(archivedProducts));
       localStorage.setItem(`${STORAGE_KEY}_archived_accounts`, JSON.stringify(archivedAccounts));
@@ -4167,6 +4223,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     auditLogs,
     rolePermissions,
     systemUsers,
+    deviceUsers,
     securitySettings,
     storeSettings,
     archivedProducts,
@@ -4872,11 +4929,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (orig.id !== invoiceData.relatedInvoiceId) return orig;
           const origRemaining = orig.remainingAmount ?? 0;
           const nextRemaining = Math.max(0, origRemaining - netInInvoiceCurr);
+
+          const updatedItems = (orig.items || []).map((origLine) => {
+            const retLine = invoiceData.items.find(
+              (it) => it.productId === origLine.productId
+            );
+            if (!retLine) return origLine;
+            const prevReturned = origLine.returnedQuantity || 0;
+            return {
+              ...origLine,
+              returnedQuantity: prevReturned + retLine.quantity,
+            };
+          });
+
+          const totalOrigQty = updatedItems.reduce((acc, it) => acc + (it.quantity || 0), 0);
+          const totalReturnedQty = updatedItems.reduce((acc, it) => acc + (it.returnedQuantity || 0), 0);
+          const isFullyReturned = totalReturnedQty >= totalOrigQty && totalOrigQty > 0;
+          const returnStatus: 'none' | 'partial' | 'full' = isFullyReturned
+            ? 'full'
+            : totalReturnedQty > 0
+            ? 'partial'
+            : 'none';
+
+          const nextReturnedTotal = (orig.returnedTotalAmount || 0) + netInInvoiceCurr;
+
           return {
             ...orig,
+            items: updatedItems,
+            returnStatus,
+            returnedTotalAmount: nextReturnedTotal,
             remainingAmount: nextRemaining,
             status: nextRemaining === 0 ? 'paid' : orig.status,
-            adjustmentNote: `تم عمل مرتجع (${invoiceNumber}) بمبلغ ${netInInvoiceCurr.toLocaleString('en-US')} ${invoiceData.currencySymbol || 'يمني'}`,
+            adjustmentNote: `تم عمل مرتجع (${invoiceNumber}) بمبلغ ${netInInvoiceCurr.toLocaleString('en-US')} ${invoiceData.currencySymbol || 'يمني'} [${returnStatus === 'full' ? 'مرتجع كلي' : 'مرتجع جزئي'}]`,
           };
         });
       }
@@ -8957,6 +9041,132 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeUserName: def?.name.split('(')[0].trim() || prev.activeUserName,
     }));
     return true;
+  };
+
+  const addDeviceUser = (user: Omit<DeviceUser, 'id' | 'createdAt'>): DeviceUser => {
+    const newUser: DeviceUser = {
+      ...user,
+      id: `dev-user-${Date.now()}`,
+      createdAt: new Date().toISOString().split('T')[0],
+      passwordHash: user.passwordHash || hashPasswordSync('1234'),
+    };
+    setDeviceUsers((prev) => {
+      const next = [...prev, newUser];
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_device_users`, JSON.stringify(next));
+      } catch (err) {
+        console.warn('Failed saving device users', err);
+      }
+      return next;
+    });
+    addAuditLog({
+      actionType: 'security_change',
+      entityType: 'security',
+      entityRef: newUser.name,
+      description: `إضافة مستخدم جديد للجهاز (#${newUser.userNumber} - ${newUser.name})`,
+      severity: 'normal',
+    });
+    return newUser;
+  };
+
+  const updateDeviceUser = (id: string, updates: Partial<DeviceUser>) => {
+    setDeviceUsers((prev) => {
+      const next = prev.map((u) => (u.id === id ? { ...u, ...updates } : u));
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_device_users`, JSON.stringify(next));
+      } catch (err) {
+        console.warn('Failed saving device users', err);
+      }
+      return next;
+    });
+  };
+
+  const deleteDeviceUser = (id: string): boolean => {
+    const target = deviceUsers.find((u) => u.id === id);
+    if (!target) return false;
+    if (target.userNumber === 1 || target.role === 'admin') {
+      return false;
+    }
+    setDeviceUsers((prev) => {
+      const next = prev.filter((u) => u.id !== id);
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_device_users`, JSON.stringify(next));
+      } catch (err) {
+        console.warn('Failed saving device users', err);
+      }
+      return next;
+    });
+    addAuditLog({
+      actionType: 'security_change',
+      entityType: 'security',
+      entityRef: target.name,
+      description: `حذف مستخدم من الجهاز (#${target.userNumber} - ${target.name})`,
+      severity: 'warning',
+    });
+    return true;
+  };
+
+  const loginDeviceUser = (
+    userNumberOrName: string | number,
+    passwordInput: string
+  ): { success: boolean; message: string; user?: DeviceUser } => {
+    const query = String(userNumberOrName ?? '').trim();
+    if (!query) {
+      return { success: false, message: 'يرجى إدخال رقم أو اسم المستخدم' };
+    }
+
+    const matched = deviceUsers.find((u) => {
+      if (String(u.userNumber) === query) return true;
+      if (u.name.toLowerCase() === query.toLowerCase()) return true;
+      if (u.id === query) return true;
+      return false;
+    });
+
+    if (!matched) {
+      return { success: false, message: `المستخدم (${query}) غير مسجل على هذا الجهاز` };
+    }
+
+    if (matched.isActive === false) {
+      return { success: false, message: `حساب المستخدم (${matched.name}) معطل حالياً` };
+    }
+
+    const isValid = verifyPasswordSync(passwordInput, matched.passwordHash);
+    if (!isValid) {
+      return { success: false, message: 'كلمة السر غير صحيحة، تأكد من الرمز وأعد المحاولة' };
+    }
+
+    const nowIso = new Date().toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' });
+    updateDeviceUser(matched.id, { lastLoginAt: nowIso });
+
+    setSecuritySettings((prev) => ({
+      ...prev,
+      activeUserId: matched.id,
+      activeRole: matched.role,
+      activeUserName: matched.name,
+    }));
+    updateStoreSettings({ lastLoginUserNumber: matched.userNumber });
+    setIsAppLocked(false);
+
+    addAuditLog({
+      actionType: 'security_change',
+      entityType: 'security',
+      entityRef: matched.name,
+      description: `تسجيل دخول ناجح للمستخدم (${matched.name}) برقم #${matched.userNumber}`,
+      severity: 'normal',
+    });
+
+    return { success: true, message: `مرحباً بك، ${matched.name}`, user: matched };
+  };
+
+  const logoutDeviceUser = () => {
+    setIsAppLocked(true);
+    addAuditLog({
+      actionType: 'security_change',
+      entityType: 'security',
+      entityRef: securitySettings.activeUserName,
+      description: `تسجيل خروج وقفل النظام من المستخدم (${securitySettings.activeUserName})`,
+      severity: 'normal',
+    });
   };
 
   const runIntegrityCheck = (): ForeignKeyIntegrityReport => {
@@ -15518,6 +15728,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setNegativeStockWarning,
         activeTab,
         setActiveTab,
+        returnsInitialInvoiceId,
+        setReturnsInitialInvoiceId,
+        openReturnsForInvoice,
         salesSubView,
         setSalesSubView,
         purchaseSubView,
@@ -15652,6 +15865,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unlockWithBiometric,
         switchActiveRole,
         verifyAdminPin,
+        deviceUsers,
+        addDeviceUser,
+        updateDeviceUser,
+        deleteDeviceUser,
+        loginDeviceUser,
+        logoutDeviceUser,
         fkReport,
         runIntegrityCheck,
         autoSnapshots,

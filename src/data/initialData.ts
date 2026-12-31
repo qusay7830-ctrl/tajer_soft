@@ -9,7 +9,9 @@ import {
   AppNotification,
   AuditLogEntry,
   SupplierQuote,
+  DeviceUser,
 } from '../types';
+import { hashPasswordSync } from '../utils/cryptoAuth';
 
 export const initialCurrencies: Currency[] = [
   { code: 'YER', name: 'ريال يمني', symbol: 'ر.ي', rateAgainstBase: 1, buyRate: 1, sellRate: 1, isBase: true },
@@ -971,11 +973,48 @@ export const initialRolePermissions: UserPermissionRole[] = [
   },
 ];
 
+export const defaultDeviceUsers: DeviceUser[] = [
+  {
+    id: 'dev-user-1',
+    userNumber: 1,
+    name: 'مدير النظام',
+    role: 'admin',
+    passwordHash: hashPasswordSync('1234'),
+    requiresExternalSecurity: true,
+    isActive: true,
+    createdAt: '2026-01-01',
+    lastLoginAt: '2026-12-30 08:30',
+  },
+  {
+    id: 'dev-user-2',
+    userNumber: 2,
+    name: 'كاشير 1',
+    role: 'cashier',
+    passwordHash: hashPasswordSync('1111'),
+    requiresExternalSecurity: false,
+    isActive: true,
+    createdAt: '2026-01-01',
+    lastLoginAt: '2026-12-29 17:15',
+  },
+  {
+    id: 'dev-user-3',
+    userNumber: 3,
+    name: 'أمين المخزن',
+    role: 'warehouse_keeper',
+    passwordHash: hashPasswordSync('3333'),
+    requiresExternalSecurity: false,
+    isActive: true,
+    createdAt: '2026-01-01',
+    lastLoginAt: '2026-12-28 14:00',
+  },
+];
+
 export const defaultSecuritySettings: SecuritySettings = {
   pinEnabled: false,
   biometricEnabled: false,
   activeRole: 'admin',
   activeUserName: 'مدير النظام',
+  activeUserId: 'dev-user-1',
   pins: {
     admin: '1234',
     cashier: '1111',
@@ -984,6 +1023,9 @@ export const defaultSecuritySettings: SecuritySettings = {
   },
   autoLockOnStart: false,
   adminOnlyUnlock: false,
+  requirePasswordOnLogin: false,
+  masterPasswordHash: hashPasswordSync('1234'),
+  deviceUsers: defaultDeviceUsers,
 };
 
 export const demoAuditLogs: AuditLogEntry[] = [

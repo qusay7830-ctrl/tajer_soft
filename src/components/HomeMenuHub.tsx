@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Briefcase,
   Truck,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OnyxMainPortal } from './OnyxMainPortal';
@@ -50,6 +51,7 @@ export const HomeMenuHub: React.FC = () => {
   const purchaseCount = invoices.filter((i) => i.type === 'purchase' && !i.isReturn).length;
   const customersCount = accounts.filter((a) => a.type === 'customer').length;
   const suppliersCount = accounts.filter((a) => a.type === 'supplier').length;
+  const returnsCount = invoices.filter((i) => i.type === 'sale' && i.isReturn).length;
 
   const branchCards: Array<{
     id: string;
@@ -309,6 +311,54 @@ export const HomeMenuHub: React.FC = () => {
               tab: 'sales',
               treeNodeId: 'sales:return',
               subConfig: { salesSubView: 'return' },
+            }),
+        },
+        {
+          label: 'قسم المرتجعات',
+          onClick: () =>
+            openWorkspaceNode({
+              id: 'returns:hub',
+              label: 'قسم المرتجعات',
+              tab: 'returns',
+              treeNodeId: 'returns:hub',
+            }),
+        },
+      ],
+    },
+    {
+      id: 'returns',
+      title: 'قسم المرتجعات الذكي',
+      subtitle: 'إرجاع مبيعات، جلب ومطابقة الفاتورة الأصلية، استرداد الصندوق أو قيد الحساب، وسجل المرتجعات',
+      statText: `${returnsCount} عملية مرتجع مسجلة`,
+      icon: RotateCcw,
+      accentClass:
+        'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
+      onOpen: () =>
+        openWorkspaceNode({
+          id: 'returns:hub',
+          label: 'قسم المرتجعات',
+          tab: 'returns',
+          treeNodeId: 'returns:hub',
+        }),
+      quickLinks: [
+        {
+          label: '+ مرتجع جديد',
+          onClick: () =>
+            openWorkspaceNode({
+              id: 'returns:hub',
+              label: 'قسم المرتجعات',
+              tab: 'returns',
+              treeNodeId: 'returns:hub',
+            }),
+        },
+        {
+          label: 'سجل المرتجعات',
+          onClick: () =>
+            openWorkspaceNode({
+              id: 'returns:hub',
+              label: 'قسم المرتجعات',
+              tab: 'returns',
+              treeNodeId: 'returns:hub',
             }),
         },
       ],
